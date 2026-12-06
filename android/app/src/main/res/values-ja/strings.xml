@@ -928,4 +928,13 @@
     <string name="settings_display_reset">文字サイズと拡大率をリセット</string>
     <string name="two_pane_empty_title">セッションが選択されていません</string>
     <string name="two_pane_empty_body">左の一覧からセッションを選ぶと、ここにチャットが開きます。</string>
+    <!-- Preview pane (images, PDFs, text, media beside the chat) -->
+    <string name="preview_action">プレビュー</string>
+    <string name="preview_close">プレビューを閉じる</string>
+    <string name="preview_failed">ファイルを読み込めませんでした。</string>
+    <string name="preview_pdf_failed">この PDF を開けませんでした。</string>
+    <string name="preview_pdf_page">%1$d / %2$d</string>
+    <string name="preview_text_truncated">大きなファイルのため、先頭 %1$d KB のみ表示しています。</string>
+    <string name="preview_unsupported">この種類のファイルはアプリ内でプレビューできません。</string>
+    <string name="preview_image_title">画像</string>
 </resources>

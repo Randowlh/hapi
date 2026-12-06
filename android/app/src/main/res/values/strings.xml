@@ -928,4 +928,13 @@
     <string name="settings_display_reset">Reset text size and scale</string>
     <string name="two_pane_empty_title">No session selected</string>
     <string name="two_pane_empty_body">Pick a session from the list to open the chat here.</string>
+    <!-- Preview pane (images, PDFs, text, media beside the chat) -->
+    <string name="preview_action">Preview</string>
+    <string name="preview_close">Close preview</string>
+    <string name="preview_failed">Could not load the file.</string>
+    <string name="preview_pdf_failed">Could not open this PDF.</string>
+    <string name="preview_pdf_page">%1$d / %2$d</string>
+    <string name="preview_text_truncated">Large file: showing the first %1$d KB.</string>
+    <string name="preview_unsupported">This file type cannot be previewed in the app.</string>
+    <string name="preview_image_title">Image</string>
 </resources>

@@ -76,6 +76,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.hapi.companion.feature.preview.LocalPreviewOpener
+import app.hapi.companion.feature.preview.PreviewKind
+import app.hapi.companion.feature.preview.PreviewTarget
+import app.hapi.companion.feature.preview.previewKind
 
 /**
  * One hub-generated media block (`generated-image` on the wire; the hub
@@ -159,6 +163,7 @@ private fun GeneratedImageCardContent(block: GeneratedImageBlock, modifier: Modi
     var failed by remember(block.id) { mutableStateOf(false) }
     val label = mediaLabel(block)
     val loader = media.imageLoader
+    val previewOpener = LocalPreviewOpener.current
 
     if (loader == null || url == null) {
         GeneratedMediaCard(block, modifier) {
@@ -187,7 +192,10 @@ private fun GeneratedImageCardContent(block: GeneratedImageBlock, modifier: Modi
                 .fillMaxWidth()
                 .heightIn(max = 360.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { viewerOpen = true },
+                .clickable {
+                    // Inside a chat with a preview pane, the pane replaces the dialog.
+                    previewOpener?.open(PreviewTarget.Generated(block)) ?: run { viewerOpen = true }
+                },
         )
     }
 
@@ -363,7 +371,7 @@ private fun GeneratedVideoPlayer(file: File, block: GeneratedImageBlock, label: 
  * none either. Disposing the card releases the player.
  */
 @Composable
-private fun GeneratedAudioPlayer(file: File, label: String) {
+internal fun GeneratedAudioPlayer(file: File, label: String) {
     val session = remember(file) { GeneratedAudioSession(MediaPlayerAudioPlayer()) }
     val prepared by session.prepared.collectAsState()
     val playing by session.playing.collectAsState()
@@ -471,8 +479,13 @@ private class MediaPlayerAudioPlayer : GeneratedAudioPlayer {
  * from the filename extension so a PDF actually matches a PDF viewer.
  */
 @Composable
-private fun GeneratedFileActions(file: File, block: GeneratedImageBlock) {
+internal fun GeneratedFileActions(file: File, block: GeneratedImageBlock, allowPreview: Boolean = true) {
     val context = LocalContext.current
+    val previewOpener = LocalPreviewOpener.current.takeIf { allowPreview }
+    val previewable = remember(block.mimeType, block.fileName) {
+        previewKind(block.mimeType, block.fileName) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) } !=
+            PreviewKind.UNSUPPORTED
+    }
     val scope = rememberCoroutineScope()
     var openFailed by remember(block.id) { mutableStateOf(false) }
     var saveFailed by remember(block.id) { mutableStateOf(false) }
@@ -513,19 +526,36 @@ private fun GeneratedFileActions(file: File, block: GeneratedImageBlock) {
             modifier = Modifier.padding(bottom = 4.dp),
         )
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                RoundedCornerShape(12.dp),
-            )
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
+    val showPreview = previewOpener != null && previewable
+    val openPreview = { previewOpener?.open(PreviewTarget.Generated(block)) }
+    val openExternally = {
+        openFailed = false
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.attachments", file)
+        val open = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, outlets.openMimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            context.startActivity(open)
+        } catch (_: ActivityNotFoundException) {
+            openFailed = true
+        }
+    }
+    val save = {
+        saveFailed = false
+        saveLauncher.launch(outlets.suggestedName)
+    }
+    val frame = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(12.dp))
+        .border(
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            RoundedCornerShape(12.dp),
+        )
+        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f))
+
+    @Composable
+    fun FileName(modifier: Modifier) {
         Icon(
             painterResource(R.drawable.ic_file),
             contentDescription = null,
@@ -536,26 +566,36 @@ private fun GeneratedFileActions(file: File, block: GeneratedImageBlock) {
             text = block.fileName,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            overflow = TextOverflow.MiddleEllipsis,
+            modifier = modifier,
         )
-        TextButton(onClick = {
-            openFailed = false
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.attachments", file)
-            val open = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, outlets.openMimeType)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    if (showPreview) {
+        // Three actions would squeeze the name to a few characters in a chat
+        // column: the name gets its own (tappable) line, actions go below.
+        Column(frame.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().clickable { openPreview() }.padding(end = 8.dp, bottom = 2.dp),
+            ) { FileName(Modifier.weight(1f)) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { openPreview() }) { Text(stringResource(R.string.preview_action)) }
+                TextButton(onClick = openExternally) { Text(stringResource(R.string.media_open)) }
+                TextButton(onClick = save) { Text(stringResource(R.string.media_save)) }
             }
-            try {
-                context.startActivity(open)
-            } catch (_: ActivityNotFoundException) {
-                openFailed = true
-            }
-        }) { Text(stringResource(R.string.media_open)) }
-        TextButton(onClick = {
-            saveFailed = false
-            saveLauncher.launch(outlets.suggestedName)
-        }) { Text(stringResource(R.string.media_save)) }
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = frame.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            FileName(Modifier.weight(1f))
+            TextButton(onClick = openExternally) { Text(stringResource(R.string.media_open)) }
+            TextButton(onClick = save) { Text(stringResource(R.string.media_save)) }
+        }
     }
 }
 

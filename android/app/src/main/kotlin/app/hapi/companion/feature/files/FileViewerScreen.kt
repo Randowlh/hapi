@@ -53,6 +53,10 @@ import app.hapi.companion.ui.markdown.CodeBlock
 import app.hapi.companion.ui.markdown.Markdown
 import app.hapi.companion.ui.theme.hapi
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Single-file viewer (`chat/{sessionId}/file`), the Android take on web
@@ -164,16 +168,25 @@ fun FileViewerScreen(
             PathRow(path = state.path)
             ModeToggleRow(state, viewModel)
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when (state.mode) {
-                    ViewerMode.DIFF -> DiffContent(state)
-                    ViewerMode.FILE -> FileContent(state)
+            val content = state.content
+            when {
+                // PDFs and images own their gestures (scroll, pinch, double tap),
+                // so they fill the space instead of sitting in the text scroller.
+                state.mode == ViewerMode.FILE && content is FileContentUiState.Pdf ->
+                    PdfBytesViewer(content, state.path)
+                state.mode == ViewerMode.FILE && content is FileContentUiState.Image ->
+                    ZoomableImageContent(content, state.fileName)
+                else -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (state.mode) {
+                        ViewerMode.DIFF -> DiffContent(state)
+                        ViewerMode.FILE -> FileContent(state)
+                    }
                 }
             }
         }
@@ -302,6 +315,7 @@ private fun FileContent(state: FileViewerUiState) {
         FileContentUiState.Empty -> HintBlock(stringResource(R.string.files_viewer_empty))
         FileContentUiState.Binary -> HintBlock(stringResource(R.string.files_viewer_binary))
         is FileContentUiState.Image -> ImageContent(content, state.fileName)
+        is FileContentUiState.Pdf -> Unit // rendered full-size by PdfBytesViewer
         is FileContentUiState.Text ->
             if (content.isMarkdown && state.markdownPreview) {
                 Markdown(text = content.text, modifier = Modifier.fillMaxWidth())
@@ -330,6 +344,47 @@ private fun ImageContent(content: FileContentUiState.Image, fileName: String) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun ZoomableImageContent(content: FileContentUiState.Image, fileName: String) {
+    val bitmap = remember(content) {
+        BitmapFactory.decodeByteArray(content.bytes, 0, content.bytes.size)?.asImageBitmap()
+    }
+    if (bitmap == null) {
+        HintBlock(stringResource(R.string.files_viewer_image_unsupported))
+        return
+    }
+    app.hapi.companion.feature.preview.ZoomableBox {
+        Image(
+            bitmap = bitmap,
+            contentDescription = fileName,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+        )
+    }
+}
+
+/** `PdfRenderer` needs a seekable file: spill the bytes to the cache once per content. */
+@Composable
+private fun PdfBytesViewer(content: FileContentUiState.Pdf, path: String) {
+    val context = LocalContext.current
+    val file by produceState<java.io.File?>(null, content) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(context.cacheDir, "preview-pdf").apply { mkdirs() }
+                java.io.File(dir, "viewer-${path.hashCode().toUInt()}-${content.bytes.size}.pdf").apply {
+                    writeBytes(content.bytes)
+                }
+            }.getOrNull()
+        }
+    }
+    val current = file
+    if (current == null) {
+        LoadingBlock()
+    } else {
+        app.hapi.companion.feature.preview.PdfViewer(current)
     }
 }
 

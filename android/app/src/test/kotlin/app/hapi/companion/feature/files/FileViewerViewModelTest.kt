@@ -190,6 +190,26 @@ class FileViewerViewModelTest {
     }
 
     @Test
+    fun `pdf files decode to pdf content and open in file mode`() = runTest {
+        val bytes = "%PDF-1.4\n%âã\n".toByteArray(Charsets.ISO_8859_1)
+        val gateway = FakeFilesGateway().apply {
+            diffFileResult = GitCommandResponse(success = true, stdout = "")
+            readFileResult = FileReadResponse(
+                success = true,
+                content = Base64.getEncoder().encodeToString(bytes),
+            )
+        }
+        val viewModel = buildViewModel(gateway, path = "docs/设计稿.PDF")
+        viewModel.start()
+        advanceUntilIdle()
+
+        val pdf = assertIs<FileContentUiState.Pdf>(viewModel.state.value.content)
+        assertTrue(bytes.contentEquals(pdf.bytes))
+        assertEquals(ViewerMode.FILE, viewModel.state.value.mode)
+        assertTrue(viewModel.isDownloadable())
+    }
+
+    @Test
     fun `NUL bytes classify as binary`() = runTest {
         val gateway = FakeFilesGateway().apply {
             diffFileResult = GitCommandResponse(success = true, stdout = "")
