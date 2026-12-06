@@ -57,6 +57,10 @@ data class ComposerAttachmentUi(
     val uploadedBytes: Long = 0L,
     /** Total request payload bytes for the current upload attempt (0 when unknown). */
     val uploadTotalBytes: Long = 0L,
+    /** Which leg the progress measures: gateway uploads have two, the classic upload only [UploadPhase.UPLOAD]. */
+    val phase: UploadPhase = UploadPhase.UPLOAD,
+    /** Why the last attempt failed, when known ([ComposerAttachments.TOO_LARGE]). */
+    val error: String? = null,
 )
 
 /**
@@ -97,6 +101,11 @@ class ComposerAttachments(
     private val encodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** [discardAllDetached] launch target; null ⇒ GlobalScope (production). */
     private val detachedCleanupScope: CoroutineScope? = null,
+    /**
+     * Phone → file gateway → agent machine (web `uploadViaGateway`), tried
+     * first; the classic base64 upload is the fallback. Null ⇒ classic only.
+     */
+    private val gateway: GatewayAttachmentUploader? = null,
 ) {
     private class Entry(
         val ui: ComposerAttachmentUi,
@@ -156,6 +165,8 @@ class ComposerAttachments(
                         uploadProgress = 0f,
                         uploadedBytes = 0L,
                         uploadTotalBytes = 0L,
+                        phase = UploadPhase.UPLOAD,
+                        error = null,
                     ),
                     bytes = it.bytes,
                 )
@@ -299,7 +310,7 @@ class ComposerAttachments(
         jobs.forEach { it.cancel() }
     }
 
-    private fun updateProgress(id: String, bytesWritten: Long, totalBytes: Long) {
+    private fun updateProgress(id: String, bytesWritten: Long, totalBytes: Long, phase: UploadPhase = UploadPhase.UPLOAD) {
         val fraction = if (totalBytes > 0L) (bytesWritten.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else null
         entries.update { list ->
             list.map { entry ->
@@ -309,6 +320,7 @@ class ComposerAttachments(
                             uploadProgress = fraction,
                             uploadedBytes = bytesWritten,
                             uploadTotalBytes = totalBytes.coerceAtLeast(0L),
+                            phase = phase,
                         ),
                         path = entry.path,
                         bytes = entry.bytes,
@@ -324,19 +336,42 @@ class ComposerAttachments(
         var jobRef: Job? = null
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val base64 = withContext(encodeDispatcher) { Base64.getEncoder().encodeToString(bytes) }
+                var failure: String? = null
                 val path = try {
-                    val response = api.uploadFile(
-                        sessionId = sessionId,
-                        filename = filename,
-                        contentBase64 = base64,
-                        mimeType = mimeType,
-                        onProgress = { written, total -> updateProgress(id, written, total) },
-                    )
-                    if (response.success) response.path else null
+                    val viaGateway = gateway?.let { uploader ->
+                        try {
+                            var lastStep: Pair<UploadPhase, Int>? = null
+                            uploader.upload(sessionId, filename, mimeType, bytes) { p ->
+                                // Whole-percent steps per phase keep chip updates bounded.
+                                val step = p.phase to (p.fraction * 100).toInt()
+                                if (step != lastStep) {
+                                    lastStep = step
+                                    updateProgress(id, p.loadedBytes, p.totalBytes, p.phase)
+                                }
+                            }.also { logRoute("gateway", bytes.size) }
+                        } catch (unavailable: GatewayUploadUnavailable) {
+                            logRoute("classic (gateway unavailable: ${unavailable.message})", bytes.size)
+                            null // old hub/runner or gateway unreachable: classic upload below
+                        }
+                    }
+                    viaGateway ?: run {
+                        val base64 = withContext(encodeDispatcher) { Base64.getEncoder().encodeToString(bytes) }
+                        val response = api.uploadFile(
+                            sessionId = sessionId,
+                            filename = filename,
+                            contentBase64 = base64,
+                            mimeType = mimeType,
+                            onProgress = { written, total -> updateProgress(id, written, total) },
+                        )
+                        if (response.success) response.path else null.also { failure = response.error }
+                    }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
-                } catch (_: Exception) {
+                } catch (error: app.hapi.data.api.ApiError) {
+                    failure = if (error.status == 413 || error.code == "upload_too_large") TOO_LARGE else error.message
+                    null
+                } catch (error: Exception) {
+                    failure = error.message
                     null
                 }
 
@@ -361,6 +396,7 @@ class ComposerAttachments(
                                 entry.ui.copy(
                                     status = ComposerAttachmentStatus.Failed,
                                     uploadProgress = null,
+                                    error = failure,
                                 ),
                                 bytes = entry.bytes,
                             )
@@ -385,5 +421,15 @@ class ComposerAttachments(
         }
         previous?.cancel()
         job.start()
+    }
+
+    /** Route diagnostics only (no URLs, ids or tokens); `adb logcat -s HapiUpload`. */
+    private fun logRoute(route: String, size: Int) {
+        runCatching { android.util.Log.i("HapiUpload", "attachment $size bytes via $route") }
+    }
+
+    companion object {
+        /** [ComposerAttachmentUi.error] marker: the hub refused the size (413 / `upload_too_large`). */
+        const val TOO_LARGE = "upload_too_large"
     }
 }

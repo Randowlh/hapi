@@ -172,7 +172,7 @@ class HapiApi internal constructor(
     private val imageClient: OkHttpClient = client,
     private val authClient: OkHttpClient = client,
     internal val callTimeouts: HapiCallTimeouts = HapiCallTimeouts.DEFAULT,
-) : ChatSessionApi {
+) : ChatSessionApi, GatewayUploadApi {
     /** Public production entry point: cleartext hub origins are rejected. */
     constructor(
         hubUrl: String,
@@ -1085,6 +1085,29 @@ class HapiApi internal constructor(
             url("api", "sessions", sessionId, "upload").build(),
             body,
             tier = CallTimeoutTier.EXEMPT,
+        )
+    }
+
+    // --------------------------------------------- file-gateway uploads --
+
+    override suspend fun initGatewayUpload(sessionId: String, request: GatewayUploadInitRequest): GatewayUploadInitResponse =
+        request("POST", url("api", "sessions", sessionId, "gateway-uploads").build(), request.toJsonBody())
+
+    override suspend fun completeGatewayUpload(sessionId: String, uploadId: String): GatewayUploadCompleteResponse =
+        request(
+            "POST",
+            url("api", "sessions", sessionId, "gateway-uploads", uploadId, "complete").build(),
+            "{}".toRequestBody(JSON_MEDIA_TYPE),
+        )
+
+    override suspend fun getGatewayUploadJob(sessionId: String, jobId: String): UploadFetchStatusResponse =
+        request("GET", url("api", "sessions", sessionId, "gateway-uploads", "jobs", jobId).build())
+
+    override suspend fun abortGatewayUpload(sessionId: String, id: String) {
+        request<Unit>(
+            "POST",
+            url("api", "sessions", sessionId, "gateway-uploads", id, "abort").build(),
+            "{}".toRequestBody(JSON_MEDIA_TYPE),
         )
     }
 

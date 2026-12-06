@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,11 @@ import app.hapi.protocol.chat.AgentTextBlock
 fun AgentTextBlockView(block: AgentTextBlock, modifier: Modifier = Modifier) {
     // History actions (fork-current at the latest boundary) render from the
     // transcript row wrapper, not here — see ChatTranscript.
-    Markdown(text = block.text, modifier = modifier.fillMaxWidth())
+    // Long-press selects any span (drag the handles across paragraphs) and
+    // offers the system Copy menu; links and code-block buttons stay tappable.
+    SelectionContainer(modifier.fillMaxWidth()) {
+        Markdown(text = block.text, modifier = Modifier.fillMaxWidth())
+    }
 }
 
 /**
@@ -117,12 +122,12 @@ fun AgentReasoningBlockView(block: AgentReasoningBlock, modifier: Modifier = Mod
                     }
                     .testTag("reasoning-body"),
             ) {
-                Markdown(
+                SelectionContainer { Markdown(
                     text = block.text,
                     modifier = Modifier
                         .padding(start = 12.dp)
                         .alpha(0.75f),
-                )
+                ) }
             }
         }
     }

@@ -1125,4 +1125,8 @@
     <string name="media_download_cancel">取消</string>
     <string name="media_download_retry">重试</string>
     <string name="media_gate_with_size">%1$s（%2$s）</string>
+    <!-- Attachment upload progress (file gateway / classic upload) -->
+    <string name="chat_attachment_uploading_progress">上传 %1$d%% · %2$s / %3$s</string>
+    <string name="chat_attachment_transfer_progress">传到电脑 %1$d%%</string>
+    <string name="chat_attachment_too_large">文件太大</string>
 </resources>

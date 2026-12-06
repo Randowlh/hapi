@@ -99,6 +99,10 @@ import app.hapi.companion.ui.theme.HapiTypography
 import app.hapi.companion.ui.theme.hapi
 import app.hapi.protocol.wire.SlashCommand
 import kotlinx.coroutines.delay
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.width
+import app.hapi.companion.feature.chat.attachments.UploadPhase
+import app.hapi.companion.feature.chat.attachments.ComposerAttachments
 
 /**
  * The chat input card (B-M3a, extended in B-M3ce/B-M3f/B-M16b; iOS
@@ -608,7 +612,9 @@ private fun ComposerAttachmentChip(
                 .padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
         ) {
             ChipThumb(attachment)
-            Column(modifier = Modifier.padding(start = 8.dp).widthIn(max = 132.dp)) {
+            // Wider while uploading so "上传 45% · 3.2 MB / 7.1 MB" fits.
+            val textWidth = if (attachment.status == ComposerAttachmentStatus.Uploading) 220.dp else 132.dp
+            Column(modifier = Modifier.padding(start = 8.dp).widthIn(max = textWidth)) {
                 Text(
                     text = attachment.filename,
                     style = HapiTypography.rowSubtitle.copy(fontWeight = FontWeight.Medium),
@@ -619,16 +625,26 @@ private fun ComposerAttachmentChip(
                     text = when (attachment.status) {
                         ComposerAttachmentStatus.Uploading -> {
                             val progress = attachment.uploadProgress
-                            if (progress != null) {
-                                stringResource(
-                                    R.string.chat_attachment_uploading_percent,
-                                    (progress * 100f).toInt().coerceIn(0, 100),
+                            val percent = ((progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+                            when {
+                                progress == null -> stringResource(R.string.chat_attachment_uploading)
+                                // Gateway leg 2: the agent machine pulling the file.
+                                attachment.phase == UploadPhase.TRANSFER ->
+                                    stringResource(R.string.chat_attachment_transfer_progress, percent)
+                                // Sizes in file bytes (the classic upload counts base64 JSON).
+                                else -> stringResource(
+                                    R.string.chat_attachment_uploading_progress,
+                                    percent,
+                                    formatChipSize((attachment.sizeBytes * progress).toLong()),
+                                    formatChipSize(attachment.sizeBytes),
                                 )
-                            } else {
-                                stringResource(R.string.chat_attachment_uploading)
                             }
                         }
-                        ComposerAttachmentStatus.Failed -> stringResource(R.string.chat_attachment_failed_retry)
+                        ComposerAttachmentStatus.Failed -> if (attachment.error == ComposerAttachments.TOO_LARGE) {
+                            stringResource(R.string.chat_attachment_too_large)
+                        } else {
+                            stringResource(R.string.chat_attachment_failed_retry)
+                        }
                         ComposerAttachmentStatus.Ready -> formatChipSize(attachment.sizeBytes)
                     },
                     style = HapiTypography.caption,
@@ -636,6 +652,14 @@ private fun ComposerAttachmentChip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (attachment.status == ComposerAttachmentStatus.Uploading) {
+                    val progress = attachment.uploadProgress
+                    if (progress != null) {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.padding(top = 4.dp).width(160.dp))
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.padding(top = 4.dp).width(160.dp))
+                    }
+                }
             }
             ComposerToolButton(
                 iconRes = R.drawable.ic_sym_close,
