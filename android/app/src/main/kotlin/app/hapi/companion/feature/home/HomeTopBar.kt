@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.hapi.companion.R
 import app.hapi.companion.feature.sessions.HomeConnectionStatus
+import app.hapi.companion.ui.components.rememberImeSafeText
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -163,6 +164,7 @@ private fun HomeSearchField(query: String, onQueryChange: (String) -> Unit, onSe
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val hint = stringResource(R.string.sessions_search_hint)
+    val text = rememberImeSafeText(query)
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -177,8 +179,8 @@ private fun HomeSearchField(query: String, onQueryChange: (String) -> Unit, onSe
             modifier = Modifier.padding(start = 4.dp, end = 12.dp),
         )
         BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
+            value = text.value,
+            onValueChange = { text.onValueChange(it, onQueryChange) },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -188,7 +190,7 @@ private fun HomeSearchField(query: String, onQueryChange: (String) -> Unit, onSe
                 .semantics { contentDescription = hint }.testTag("home-search-input"),
             decorationBox = { input ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
+                    if (text.value.text.isEmpty()) {
                         Text(
                             hint,
                             style = MaterialTheme.typography.bodyLarge,

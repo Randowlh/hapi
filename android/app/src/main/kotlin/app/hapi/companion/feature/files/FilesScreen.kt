@@ -67,6 +67,7 @@ import app.hapi.companion.ui.theme.HapiTypography
 import app.hapi.companion.ui.theme.hapi
 import app.hapi.protocol.git.GitFileStatus
 import app.hapi.protocol.wire.FileSearchItem
+import app.hapi.companion.ui.components.rememberImeSafeText
 
 /**
  * Session files browser (`chat/{sessionId}/files`), the Android take on web
@@ -658,9 +659,10 @@ private fun SearchTab(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val query = rememberImeSafeText(state.query)
             OutlinedTextField(
-                value = state.query,
-                onValueChange = onQueryChange,
+                value = query.value,
+                onValueChange = { query.onValueChange(it, onQueryChange) },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.files_search_placeholder)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
