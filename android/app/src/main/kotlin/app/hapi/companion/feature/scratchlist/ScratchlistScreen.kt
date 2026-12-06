@@ -86,6 +86,7 @@ import app.hapi.protocol.wire.ScratchlistEntry
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import app.hapi.companion.ui.components.rememberImeSafeText
 
 /**
  * Hub-scoped media plumbing for scratchlist attachments: the authed Coil
@@ -555,9 +556,10 @@ private fun ScratchlistEditorSheet(
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(modifier = Modifier.height(10.dp))
+            val text = rememberImeSafeText(editor.text, key = editor.entryId)
             OutlinedTextField(
-                value = editor.text,
-                onValueChange = onTextChange,
+                value = text.value,
+                onValueChange = { text.onValueChange(it, onTextChange) },
                 placeholder = { Text(stringResource(R.string.scratchlist_placeholder)) },
                 minLines = 3,
                 maxLines = 8,

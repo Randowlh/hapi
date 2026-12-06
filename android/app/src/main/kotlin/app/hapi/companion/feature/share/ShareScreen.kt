@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import app.hapi.companion.R
 import app.hapi.companion.feature.sessions.SessionListViewModel
 import app.hapi.companion.ui.components.AgentFlavorIcon
+import app.hapi.companion.ui.components.rememberImeSafeText
 
 /** A destination picker; list management actions deliberately stay on Home. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -136,8 +137,9 @@ fun ShareScreen(
                     Text(stringResource(R.string.share_choose_session), modifier = Modifier.padding(vertical = 14.dp))
                     IconButton(onClick = sessions::refresh) { Icon(Icons.Default.Refresh, stringResource(R.string.share_refresh)) }
                 }
+                val search = rememberImeSafeText(list.searchQuery)
                 OutlinedTextField(
-                    value = list.searchQuery, onValueChange = sessions::setSearchQuery,
+                    value = search.value, onValueChange = { search.onValueChange(it, sessions::setSearchQuery) },
                     placeholder = { Text(stringResource(R.string.share_search_hint)) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("share-search"),
                 )
