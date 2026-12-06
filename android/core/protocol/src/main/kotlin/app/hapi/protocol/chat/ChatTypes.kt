@@ -206,6 +206,8 @@ sealed class NormalizedAgentContent {
         val uuid: String,
         val parentUUID: String? = null,
         val source: InlineMediaSource? = null,
+        /** Set when the agent pushed the file to the HAPI file gateway. */
+        val gateway: GatewayMediaRef? = null,
     ) : NormalizedAgentContent()
 
     data class CodexReviewContent(
@@ -274,6 +276,30 @@ data class InlineMediaSource(
     val toolCallId: String? = null,
     val toolName: String? = null,
 )
+
+/**
+ * Where a displayed/sent file lives on the HAPI file gateway (`gateway` on
+ * `generated-image` messages). [url] is a capability URL: public, no auth,
+ * follows a 302 to a presigned object, supports HEAD and `Range`.
+ */
+data class GatewayMediaRef(
+    val url: String,
+    val size: Long,
+    val sha256: String? = null,
+)
+
+private val GATEWAY_URL = Regex("^https://[^\\s/]+/f/[A-Za-z0-9_-]{16,}$")
+private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
+/** Web `parseGatewayMediaRef` (`shared/src/apiTypes.ts`): invalid refs are dropped, not repaired. */
+fun gatewayMediaRefFromWire(value: JsonElement?): GatewayMediaRef? {
+    val record = asObject(value) ?: return null
+    val url = asString(record["url"])?.takeIf { GATEWAY_URL.matches(it) } ?: return null
+    val size = asNumber(record["size"]) ?: return null
+    if (size < 0 || size != Math.floor(size) || size > 9_007_199_254_740_991.0) return null
+    val sha256 = asString(record["sha256"])?.takeIf { SHA256_HEX.matches(it) }
+    return GatewayMediaRef(url = url, size = size.toLong(), sha256 = sha256)
+}
 
 fun inlineMediaSourceFromWire(value: JsonElement?): InlineMediaSource? {
     val record = asObject(value) ?: return null
@@ -558,6 +584,8 @@ class GeneratedImageBlock(
     val source: InlineMediaSource?,
     var roundSummary: RoundSummary? = null,
     override var meta: JsonElement?,
+    /** Gateway copy of the file (download straight from it, no hub round trip). */
+    val gateway: GatewayMediaRef? = null,
 ) : ChatBlock() {
     override val kind: String get() = "generated-image"
 }

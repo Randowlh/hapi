@@ -1116,4 +1116,13 @@
     <string name="preview_text_truncated">大きなファイルのため、先頭 %1$d KB のみ表示しています。</string>
     <string name="preview_unsupported">この種類のファイルはアプリ内でプレビューできません。</string>
     <string name="preview_image_title">画像</string>
+    <!-- File gateway downloads (progress readout) -->
+    <string name="media_download_progress">%1$s / %2$s · %3$d%%</string>
+    <string name="media_download_received">%1$s ダウンロード済み</string>
+    <string name="media_download_connecting">接続中…</string>
+    <string name="media_download_elapsed">経過 %1$s</string>
+    <string name="media_download_speed">%1$s/秒</string>
+    <string name="media_download_cancel">キャンセル</string>
+    <string name="media_download_retry">再試行</string>
+    <string name="media_gate_with_size">%1$s（%2$s）</string>
 </resources>

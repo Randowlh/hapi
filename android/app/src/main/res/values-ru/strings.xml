@@ -1130,4 +1130,13 @@
     <string name="preview_text_truncated">Большой файл: показаны первые %1$d КБ.</string>
     <string name="preview_unsupported">Этот тип файла нельзя просмотреть в приложении.</string>
     <string name="preview_image_title">Изображение</string>
+    <!-- File gateway downloads (progress readout) -->
+    <string name="media_download_progress">%1$s / %2$s · %3$d%%</string>
+    <string name="media_download_received">Загружено %1$s</string>
+    <string name="media_download_connecting">Подключение…</string>
+    <string name="media_download_elapsed">Прошло %1$s</string>
+    <string name="media_download_speed">%1$s/с</string>
+    <string name="media_download_cancel">Отмена</string>
+    <string name="media_download_retry">Повторить</string>
+    <string name="media_gate_with_size">%1$s (%2$s)</string>
 </resources>
