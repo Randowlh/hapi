@@ -1121,4 +1121,13 @@
     <string name="settings_display_reset">Сбросить размер текста и масштаб</string>
     <string name="two_pane_empty_title">Сессия не выбрана</string>
     <string name="two_pane_empty_body">Выберите сессию в списке, чтобы открыть чат здесь.</string>
+    <!-- Preview pane (images, PDFs, text, media beside the chat) -->
+    <string name="preview_action">Просмотр</string>
+    <string name="preview_close">Закрыть просмотр</string>
+    <string name="preview_failed">Не удалось загрузить файл.</string>
+    <string name="preview_pdf_failed">Не удалось открыть этот PDF.</string>
+    <string name="preview_pdf_page">%1$d / %2$d</string>
+    <string name="preview_text_truncated">Большой файл: показаны первые %1$d КБ.</string>
+    <string name="preview_unsupported">Этот тип файла нельзя просмотреть в приложении.</string>
+    <string name="preview_image_title">Изображение</string>
 </resources>

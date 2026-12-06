@@ -1,5 +1,12 @@
 package app.hapi.companion.ui.adaptive
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +50,35 @@ fun listPaneWidth(windowWidth: Dp): Dp = (windowWidth * 0.38f).coerceIn(280.dp, 
 /** True when [windowWidth] should render list + detail side by side. */
 fun useTwoPane(enabled: Boolean, windowWidth: Dp): Boolean = enabled && windowWidth >= TWO_PANE_MIN_WIDTH
 
+/** From this width the list stays visible next to chat + preview (tablet landscape). */
+val THREE_PANE_MIN_WIDTH: Dp = 1200.dp
+
+/** Narrowest chat column the preview pane may squeeze the transcript to. */
+private val MIN_CHAT_WIDTH: Dp = 300.dp
+
+/**
+ * Preview pane width once the list is (or is not) shown: a bit over half of
+ * what remains, clamped so neither the preview nor the chat gets unusable.
+ */
+fun previewPaneWidth(windowWidth: Dp, listWidth: Dp): Dp {
+    val available = windowWidth - listWidth
+    val preferred = (available * 0.55f).coerceIn(320.dp, 760.dp)
+    return minOf(preferred, available - MIN_CHAT_WIDTH).coerceAtLeast(0.dp)
+}
+
 /**
  * Layout facts the navigation host resolves once from the window and hands
  * down: whether the list/detail split is active and how wide the list is.
  */
-data class WindowLayout(val twoPane: Boolean = false, val listWidth: Dp = 0.dp)
+data class WindowLayout(
+    val twoPane: Boolean = false,
+    val listWidth: Dp = 0.dp,
+    /** Window width in the app's scaled dp. */
+    val width: Dp = 0.dp,
+) {
+    /** Wide enough for side-by-side panes (list split and/or the preview pane). */
+    val wide: Boolean get() = width >= TWO_PANE_MIN_WIDTH
+}
 
 val LocalWindowLayout = compositionLocalOf { WindowLayout() }
 
@@ -80,22 +111,63 @@ fun rememberScaledDensity(uiScale: Float, textScale: Float): Density {
 }
 
 /**
- * List/detail split. The detail stays at the same position in the slot table
- * whether or not the list is visible, so its remembered state survives a
- * fold/unfold that crosses [TWO_PANE_MIN_WIDTH].
+ * List / detail / preview layout.
+ *
+ * - Wide window, no preview: list | detail (when [WindowLayout.twoPane]).
+ * - Wide window, preview open: the list slides away and the detail shares the
+ *   width with the preview; from [THREE_PANE_MIN_WIDTH] all three stay.
+ * - Narrow window: the preview slides in over everything.
+ *
+ * The detail stays at the same position in the slot table in every state, so
+ * the open chat keeps its scroll position and composer while panes come and go.
+ * [preview] non-null means "a preview is open".
  */
 @Composable
 fun ListDetailLayout(
     layout: WindowLayout,
     list: @Composable () -> Unit,
+    preview: (@Composable () -> Unit)? = null,
     detail: @Composable () -> Unit,
 ) {
-    Row(Modifier.fillMaxSize()) {
-        if (layout.twoPane) {
-            Box(Modifier.width(layout.listWidth).fillMaxHeight()) { list() }
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    // Keep drawing the last preview while its pane animates out.
+    val lastPreview = remember { arrayOfNulls<@Composable () -> Unit>(1) }
+    if (preview != null) lastPreview[0] = preview
+    val previewOpen = preview != null
+    val threePane = layout.width >= THREE_PANE_MIN_WIDTH
+    val listVisible = layout.twoPane && (!previewOpen || threePane)
+    val previewWidth = previewPaneWidth(layout.width, if (listVisible) layout.listWidth else 0.dp)
+
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = listVisible,
+                enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
+            ) {
+                Row {
+                    Box(Modifier.width(layout.listWidth).fillMaxHeight()) { list() }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+            AnimatedVisibility(
+                visible = layout.wide && previewOpen,
+                enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
+                exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+            ) {
+                Row {
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(Modifier.width(previewWidth).fillMaxHeight()) { lastPreview[0]?.invoke() }
+                }
+            }
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+        AnimatedVisibility(
+            visible = !layout.wide && previewOpen,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+        ) {
+            Surface(Modifier.fillMaxSize()) { lastPreview[0]?.invoke() }
+        }
     }
 }
 

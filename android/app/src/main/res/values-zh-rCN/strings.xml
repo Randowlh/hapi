@@ -1107,4 +1107,13 @@
     <string name="settings_display_reset">恢复默认文字大小和缩放</string>
     <string name="two_pane_empty_title">未选择会话</string>
     <string name="two_pane_empty_body">从左侧列表选择一个会话，在这里打开聊天。</string>
+    <!-- Preview pane (images, PDFs, text, media beside the chat) -->
+    <string name="preview_action">预览</string>
+    <string name="preview_close">关闭预览</string>
+    <string name="preview_failed">无法加载文件。</string>
+    <string name="preview_pdf_failed">无法打开此 PDF。</string>
+    <string name="preview_pdf_page">%1$d / %2$d</string>
+    <string name="preview_text_truncated">文件较大，仅显示前 %1$d KB。</string>
+    <string name="preview_unsupported">此文件类型无法在应用内预览。</string>
+    <string name="preview_image_title">图片</string>
 </resources>

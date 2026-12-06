@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
                         val windowLayout = WindowLayout(
                             twoPane = useTwoPane(theme.twoPane, maxWidth),
                             listWidth = listPaneWidth(maxWidth),
+                            width = maxWidth,
                         )
                         CompositionLocalProvider(LocalWindowLayout provides windowLayout) {
                             HapiNavigation()

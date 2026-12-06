@@ -58,6 +58,10 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Single-file viewer (`chat/{sessionId}/file`), the Android take on web
@@ -170,16 +174,24 @@ fun FileViewerScreen(
             PathRow(path = state.path)
             ModeToggleRow(state, viewModel)
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when (state.mode) {
-                    ViewerMode.DIFF -> DiffContent(state)
-                    ViewerMode.FILE -> FileContent(state)
+            val content = state.content
+            when {
+                // PDFs own their gestures (scroll, pinch, double tap), so they
+                // fill the space instead of sitting in the text scroller.
+                // Images keep upstream's tap-to-zoom viewer inside the scroller.
+                state.mode == ViewerMode.FILE && content is FileContentUiState.Pdf ->
+                    PdfBytesViewer(content, state.path)
+                else -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (state.mode) {
+                        ViewerMode.DIFF -> DiffContent(state)
+                        ViewerMode.FILE -> FileContent(state)
+                    }
                 }
             }
         }
@@ -308,6 +320,7 @@ private fun FileContent(state: FileViewerUiState) {
         FileContentUiState.Empty -> HintBlock(stringResource(R.string.files_viewer_empty))
         FileContentUiState.Binary -> HintBlock(stringResource(R.string.files_viewer_binary))
         is FileContentUiState.Image -> ImageContent(content, state.fileName)
+        is FileContentUiState.Pdf -> Unit // rendered full-size by PdfBytesViewer
         is FileContentUiState.Text ->
             if (content.isMarkdown && state.markdownPreview) {
                 Markdown(text = content.text, modifier = Modifier.fillMaxWidth())
@@ -358,6 +371,28 @@ private fun ImageContent(content: FileContentUiState.Image, fileName: String) {
             images = listOf(ZoomableImage(ZoomableImageContent.Loaded(content.bytes, imageLoader), fileName)),
             onDismiss = { viewerOpen = false },
         )
+    }
+}
+
+/** `PdfRenderer` needs a seekable file: spill the bytes to the cache once per content. */
+@Composable
+private fun PdfBytesViewer(content: FileContentUiState.Pdf, path: String) {
+    val context = LocalContext.current
+    val file by produceState<java.io.File?>(null, content) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(context.cacheDir, "preview-pdf").apply { mkdirs() }
+                java.io.File(dir, "viewer-${path.hashCode().toUInt()}-${content.bytes.size}.pdf").apply {
+                    writeBytes(content.bytes)
+                }
+            }.getOrNull()
+        }
+    }
+    val current = file
+    if (current == null) {
+        LoadingBlock()
+    } else {
+        app.hapi.companion.feature.preview.PdfViewer(current)
     }
 }
 

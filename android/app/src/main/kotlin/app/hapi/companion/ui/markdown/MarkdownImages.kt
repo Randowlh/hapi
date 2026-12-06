@@ -539,6 +539,8 @@ internal fun InlineMarkdownImage(
     // the custom loading/error states below announce the alt themselves.
     val description = spec.alt.ifBlank { null }
     var attempt by remember(spec.id) { mutableStateOf(0) }
+    val previewOpener = app.hapi.companion.feature.preview.LocalPreviewOpener.current
+    val previewTitle = spec.alt.ifBlank { stringResource(R.string.preview_image_title) }
     key(attempt) {
         SubcomposeAsyncImage(
             model = target.model,
@@ -565,7 +567,19 @@ internal fun InlineMarkdownImage(
                     )
                 }
                 is AsyncImagePainter.State.Success -> SubcomposeAsyncImageContent(
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .let { base ->
+                            val model = target.model
+                            if (previewOpener == null || model == null) base else base.clickable {
+                                previewOpener.open(
+                                    app.hapi.companion.feature.preview.PreviewTarget.Image(
+                                        model, target.loader, previewTitle,
+                                    ),
+                                )
+                            }
+                        },
                 )
                 else -> Box(
                     modifier = Modifier

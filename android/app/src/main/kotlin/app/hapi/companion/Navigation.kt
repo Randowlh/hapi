@@ -72,6 +72,11 @@ import app.hapi.companion.feature.files.MarkdownPreviewPrefs
 import app.hapi.companion.feature.files.PendingDownloadPrefs
 import app.hapi.companion.feature.files.ViewerMode
 import app.hapi.companion.feature.home.HomeScreen
+import app.hapi.companion.feature.chat.LocalChatMedia
+import app.hapi.companion.feature.preview.LocalPreviewOpener
+import app.hapi.companion.feature.preview.PreviewOpener
+import app.hapi.companion.feature.preview.PreviewPane
+import app.hapi.companion.feature.preview.PreviewTarget
 import app.hapi.companion.feature.sessions.LocalSelectedSessionId
 import app.hapi.companion.ui.adaptive.ListDetailLayout
 import app.hapi.companion.ui.adaptive.LocalWindowLayout
@@ -642,8 +647,67 @@ fun HapiNavigation() {
                 navController.popBackStack()
             } } }
             BackHandler(enabled = assignedShare != null, onBack = closeChat)
+            val chatMedia = remember(hubGraph, sessionId, appContext) {
+                ChatMedia(
+                    imageLoader = hubGraph.imageLoader,
+                    generatedImageUrl = { imageId ->
+                        hubGraph.generatedImageUrl(sessionId, imageId)
+                    },
+                    // Non-image generated media (video/audio/file): same
+                    // endpoint, same authed client (JWT + silent 401
+                    // re-auth + ETag disk cache) as the image loader.
+                    fetchGeneratedMedia = { url, imageId, fileName ->
+                        fetchGeneratedMediaFile(
+                            hubGraph.session.imageClient,
+                            url,
+                            appContext.cacheDir,
+                            imageId,
+                            fileName,
+                        )
+                    },
+                    // Markdown images pointing at workspace files
+                    // (`![](chart.png)`) load through the session-file
+                    // loader for this session. The workspace root used to
+                    // containment-check absolute paths (web `workspacePath`)
+                    // rides on the media object from ChatScreen, where the
+                    // session detail is in scope.
+                    sessionFileImageLoader = hubGraph.sessionFileImageLoader,
+                    sessionId = sessionId,
+                )
+            }
+            // Images, PDFs, files and file links tapped in the transcript open
+            // in the preview pane (third column on wide windows, overlay on
+            // narrow ones) instead of a dialog / external app.
+            val previewOpener = remember(holder) { PreviewOpener { target -> holder.preview.value = target } }
+            val previewTarget = holder.preview.value
+            val closePreview = { holder.preview.value = null }
             ListDetailLayout(
                 layout = chatLayout,
+                preview = previewTarget?.let { target ->
+                    {
+                        CompositionLocalProvider(LocalChatMedia provides chatMedia) {
+                            PreviewPane(
+                                target = target,
+                                onClose = closePreview,
+                                sessionFile = { file ->
+                                    val viewerContext = LocalContext.current
+                                    val viewer = viewModel<FileViewerViewModelHolder>(
+                                        key = "preview:${hubGraph.hubUrl}:$sessionId:${file.path}",
+                                        factory = viewModelFactory {
+                                            FileViewerViewModelHolder(
+                                                hubGraph, sessionId, file.path, null, ViewerMode.FILE, file.line,
+                                                fileViewerStrings(viewerContext),
+                                                graph.markdownPreviewPrefs,
+                                                graph.pendingDownloadPrefs,
+                                            )
+                                        },
+                                    )
+                                    FileViewerScreen(viewModel = viewer.viewModel, onBack = closePreview)
+                                },
+                            )
+                        }
+                    }
+                },
                 list = {
                     val activeHubUrl = registryState.activeHubUrl ?: return@ListDetailLayout
                     val owner = homeEntry ?: return@ListDetailLayout
@@ -673,36 +737,10 @@ fun HapiNavigation() {
                     }
                 },
             ) {
+            CompositionLocalProvider(LocalPreviewOpener provides previewOpener) {
             ChatHost(
                 viewModel = holder.viewModel,
-                media = remember(hubGraph, sessionId, appContext) {
-                    ChatMedia(
-                        imageLoader = hubGraph.imageLoader,
-                        generatedImageUrl = { imageId ->
-                            hubGraph.generatedImageUrl(sessionId, imageId)
-                        },
-                        // Non-image generated media (video/audio/file): same
-                        // endpoint, same authed client (JWT + silent 401
-                        // re-auth + ETag disk cache) as the image loader.
-                        fetchGeneratedMedia = { url, imageId, fileName ->
-                            fetchGeneratedMediaFile(
-                                hubGraph.session.imageClient,
-                                url,
-                                appContext.cacheDir,
-                                imageId,
-                                fileName,
-                            )
-                        },
-                        // Markdown images pointing at workspace files
-                        // (`![](chart.png)`) load through the session-file
-                        // loader for this session. The workspace root used to
-                        // containment-check absolute paths (web `workspacePath`)
-                        // rides on the media object from ChatScreen, where the
-                        // session detail is in scope.
-                        sessionFileImageLoader = hubGraph.sessionFileImageLoader,
-                        sessionId = sessionId,
-                    )
-                },
+                media = chatMedia,
                 onBack = closeChat,
                 onNavigateToSession = { supersededId ->
                     // Resume/reopen handed the conversation to a different id:
@@ -714,9 +752,14 @@ fun HapiNavigation() {
                 dictation = holder.dictation,
                 onOpenFiles = { navController.navigate(Routes.files(sessionId)) },
                 onOpenFile = { path, line ->
-                    // Chat citations open full mode; the cited line renders as
-                    // a hint chip (no per-line highlight — B-M4c trade-off).
-                    navController.navigate(Routes.fileViewer(sessionId, path, mode = "file", line = line))
+                    if (windowLayout.wide) {
+                        // Wide window: beside the chat, in the preview pane.
+                        holder.preview.value = PreviewTarget.SessionFile(path, line)
+                    } else {
+                        // Chat citations open full mode; the cited line renders as
+                        // a hint chip (no per-line highlight — B-M4c trade-off).
+                        navController.navigate(Routes.fileViewer(sessionId, path, mode = "file", line = line))
+                    }
                 },
                 onOpenSession = { targetId -> navController.navigateToCitedSession(targetId) },
                 onOpenScratchlist = { navController.navigate(Routes.scratchlist(sessionId)) },
@@ -729,6 +772,7 @@ fun HapiNavigation() {
                     )
                 },
             )
+            }
             }
         }
 
@@ -1213,6 +1257,9 @@ private class ChatViewModelHolder(
 ) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val attachmentPreparer = AttachmentPreparer(appContext)
+
+    /** What the preview pane shows; survives rotation / fold with the chat entry. */
+    val preview = mutableStateOf<PreviewTarget?>(null)
 
     val viewModel = ChatViewModel(
         sessionId = sessionId,

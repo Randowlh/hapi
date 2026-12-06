@@ -60,6 +60,9 @@ sealed interface FileContentUiState {
 
     /** Raw image bytes for the Coil pipeline (identity equality is fine here). */
     class Image(val bytes: ByteArray, val mimeType: String) : FileContentUiState
+
+    /** Raw PDF bytes, rendered page by page with the platform `PdfRenderer`. */
+    class Pdf(val bytes: ByteArray) : FileContentUiState
 }
 
 data class FileViewerUiState(
@@ -230,7 +233,7 @@ class FileViewerViewModel(
      * succeeded and carries content — binary files still download).
      */
     fun isDownloadable(): Boolean = when (stateFlow.value.content) {
-        is FileContentUiState.Image, is FileContentUiState.Text, FileContentUiState.Binary -> true
+        is FileContentUiState.Image, is FileContentUiState.Pdf, is FileContentUiState.Text, FileContentUiState.Binary -> true
         FileContentUiState.Loading, is FileContentUiState.Failed, FileContentUiState.Empty -> false
     }
 
@@ -526,6 +529,10 @@ class FileViewerViewModel(
             return DecodedContent(FileContentUiState.Binary, response.size, response.modified)
         }
 
+        if (fileExtension(path) == "pdf") {
+            return DecodedContent(FileContentUiState.Pdf(bytes), response.size, response.modified)
+        }
+
         val mime = imageMimeType(path)
         if (mime != null) {
             return DecodedContent(FileContentUiState.Image(bytes, mime), response.size, response.modified)
@@ -563,6 +570,7 @@ class FileViewerViewModel(
         }
         val current = stateFlow.value
         val shouldShowFile = current.content is FileContentUiState.Image ||
+            current.content is FileContentUiState.Pdf ||
             current.diff is DiffUiState.Empty ||
             current.diff is DiffUiState.Failed
         if (shouldShowFile && current.mode == ViewerMode.DIFF) {
