@@ -35,6 +35,19 @@ interface AttachmentUploadApi {
         mimeType: String,
     ): UploadFileResponse
 
+    /**
+     * [uploadFile] reporting request-body bytes as they leave the device
+     * (`onProgress(sentBytes, totalBytes)`), for the composer's progress bar.
+     * Default: no progress, plain [uploadFile] (test fakes need not care).
+     */
+    suspend fun uploadFileWithProgress(
+        sessionId: String,
+        filename: String,
+        contentBase64: String,
+        mimeType: String,
+        onProgress: (sentBytes: Long, totalBytes: Long) -> Unit,
+    ): UploadFileResponse = uploadFile(sessionId, filename, contentBase64, mimeType)
+
     /** `POST /api/sessions/:id/upload/delete` — best-effort orphan cleanup. */
     suspend fun deleteUpload(sessionId: String, path: String): DeleteUploadResponse
 }

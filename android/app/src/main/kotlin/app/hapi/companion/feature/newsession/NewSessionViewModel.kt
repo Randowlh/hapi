@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.hapi.protocol.wire.SessionSummary
 
 // ------------------------------------------------------------- UI models --
 
@@ -268,6 +269,8 @@ class NewSessionViewModel(
     initialMachineId: String? = null,
     private val debounceMs: Long = 250L,
     private val strings: NewSessionStrings = NewSessionStrings(),
+    /** The hub's session list: its folders feed the "Recent" chips. */
+    private val sessions: StateFlow<List<SessionSummary>> = MutableStateFlow(emptyList()),
 ) {
     private val form = MutableStateFlow(NewSessionForm())
     private val prefsData = MutableStateFlow(NewSessionPrefsData())
@@ -484,9 +487,9 @@ class NewSessionViewModel(
         combine(codexModels, agentAvailability, flavorCatalogs) { codex, availability, flavors ->
             CatalogState(codex, availability, flavors)
         },
-        combine(suggestions, pathExistence, prefsData, outsideWorkspaceRoots, directoryLookupError) {
-                s, exists, stored, outside, lookupError ->
-            DirectoryData(s, exists, stored, outside, lookupError)
+        combine(suggestions, pathExistence, combine(prefsData, sessions, ::Pair), outsideWorkspaceRoots, directoryLookupError) {
+                s, exists, storedAndSessions, outside, lookupError ->
+            DirectoryData(s, exists, storedAndSessions.first, outside, lookupError, storedAndSessions.second)
         },
         combine(isSpawning, spawnError, confirmCreateDirectory, machinesRefreshSettled) {
             spawning, error, confirmed, settled ->
@@ -501,7 +504,7 @@ class NewSessionViewModel(
             form.value,
             machineStore.machines.value,
             CatalogState(codexModels.value, agentAvailability.value, flavorCatalogs.value),
-            DirectoryData(emptyList(), emptyMap(), prefsData.value, emptySet(), null),
+            DirectoryData(emptyList(), emptyMap(), prefsData.value, emptySet(), null, sessions.value),
             SpawnFlags(isSpawning = false, spawnError = null, confirmed = false, machinesSettled = false),
         ),
     )
@@ -525,6 +528,7 @@ class NewSessionViewModel(
         val stored: NewSessionPrefsData,
         val outsideWorkspaceRoots: Set<String>,
         val lookupError: String?,
+        val sessions: List<SessionSummary> = emptyList(),
     )
 
     // ------------------------------------------------------------ actions --
@@ -1982,7 +1986,11 @@ class NewSessionViewModel(
             machinesLoading = machines.isEmpty() && !flags.machinesSettled,
             runnerSpawnError = formatRunnerSpawnError(selectedMachine),
             suggestions = currentSuggestions,
-            recentPaths = currentForm.machineId?.let { stored.recentPaths[it] }.orEmpty(),
+            recentPaths = NewSessionLogic.recentFolders(
+                local = currentForm.machineId?.let { stored.recentPaths[it] }.orEmpty(),
+                sessions = directoryData.sessions,
+                machineId = currentForm.machineId,
+            ),
             directoryStatus = directoryStatus,
             agents = availableAgentIds.map { OptionItem(it, Flavors.label(it)) },
             agentAvailabilityLoading = availability is AgentAvailabilityUi.Loading,

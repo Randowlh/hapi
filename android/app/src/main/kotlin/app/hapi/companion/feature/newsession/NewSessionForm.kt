@@ -286,6 +286,35 @@ object NewSessionLogic {
         return (listOf(trimmed) + existing.filter { it != trimmed }).take(cap)
     }
 
+    /** How many folders the "Recent" chip row offers. */
+    const val MAX_RECENT_FOLDERS = 10
+
+    /**
+     * The "Recent" folders for [machineId]: folders this device spawned in
+     * first ([local], LRU), then the folders of the hub's existing sessions on
+     * that machine, most recently active first — web `useDirectorySuggestions`
+     * also draws on session paths and worktree base paths. Without the hub
+     * half a fresh install would offer nothing but the typed default.
+     */
+    fun recentFolders(
+        local: List<String>,
+        sessions: List<app.hapi.protocol.wire.SessionSummary>,
+        machineId: String?,
+        cap: Int = MAX_RECENT_FOLDERS,
+    ): List<String> {
+        val fromSessions = if (machineId == null) emptySequence() else sessions.asSequence()
+            .filter { it.metadata?.machineId == machineId }
+            .sortedByDescending { maxOf(it.updatedAt, it.activeAt) }
+            .flatMap { sequenceOf(it.metadata?.path, it.metadata?.worktree?.basePath) }
+        return (local.asSequence() + fromSessions)
+            .filterNotNull()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(cap)
+            .toList()
+    }
+
     // ---------------------------------------------------------- worktree --
 
     /**

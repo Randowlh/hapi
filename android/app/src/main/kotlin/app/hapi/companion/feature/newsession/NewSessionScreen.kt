@@ -57,6 +57,7 @@ import app.hapi.companion.feature.directorybrowser.RemoteDirectoryBrowserSheet
 import app.hapi.companion.ui.components.AgentFlavorIcon
 import app.hapi.companion.ui.theme.HapiTheme
 import app.hapi.companion.ui.theme.hapi
+import androidx.compose.foundation.layout.widthIn
 
 /**
  * NEW SESSION (B-M3d): machine → directory → agent/options → spawn. State
@@ -407,10 +408,12 @@ private fun DirectorySection(
                         enabled = !state.isSpawning,
                         label = {
                             Text(
-                                // Chips get crowded fast; lead with the tail.
+                                // Chips get crowded fast; keep the tail (the
+                                // folder name) and elide the leading parents.
                                 text = path,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                overflow = TextOverflow.StartEllipsis,
+                                modifier = Modifier.widthIn(max = 260.dp),
                             )
                         },
                     )

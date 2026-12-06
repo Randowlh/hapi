@@ -946,4 +946,8 @@
     <string name="media_download_cancel">キャンセル</string>
     <string name="media_download_retry">再試行</string>
     <string name="media_gate_with_size">%1$s（%2$s）</string>
+    <!-- Attachment upload progress (file gateway / classic upload) -->
+    <string name="chat_attachment_uploading_progress">アップロード %1$d%% · %2$s / %3$s</string>
+    <string name="chat_attachment_transfer_progress">PC へ転送 %1$d%%</string>
+    <string name="chat_attachment_too_large">ファイルが大きすぎます</string>
 </resources>

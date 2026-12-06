@@ -1102,6 +1102,11 @@ private class ChatViewModelHolder(
         syncTargets = hubGraph.syncTargets,
         scope = scope,
         drafts = hubGraph.chatDrafts,
+        gatewayUploader = app.hapi.companion.feature.chat.attachments.GatewayAttachmentUploader(
+            api = hubGraph.session.api,
+            // Plain client: chunk PUTs carry no hub JWT (the upload id is the credential).
+            chunkClient = (appContext.applicationContext as HapiApp).appGraph.gatewayHttpClient,
+        ),
         scratchlist = hubGraph.scratchlistStore,
         recentSkills = hubGraph.recentSkills(sessionId),
     )
@@ -1312,6 +1317,7 @@ private class NewSessionViewModelHolder(
         scope = scope,
         initialMachineId = initialMachineId,
         strings = strings,
+        sessions = hubGraph.sessionStore.sessions,
     )
 
     override fun onCleared() {

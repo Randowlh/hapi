@@ -960,4 +960,8 @@
     <string name="media_download_cancel">Отмена</string>
     <string name="media_download_retry">Повторить</string>
     <string name="media_gate_with_size">%1$s (%2$s)</string>
+    <!-- Attachment upload progress (file gateway / classic upload) -->
+    <string name="chat_attachment_uploading_progress">Загрузка %1$d%% · %2$s / %3$s</string>
+    <string name="chat_attachment_transfer_progress">На компьютер %1$d%%</string>
+    <string name="chat_attachment_too_large">Файл слишком большой</string>
 </resources>

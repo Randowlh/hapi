@@ -243,4 +243,47 @@ class ComposerAttachmentsTest {
         // `items` is derived from the entries flow — await the propagation.
         assertTrue(tray.items.first { it.isEmpty() }.isEmpty())
     }
+
+    private class NoGatewayHub(val init: () -> app.hapi.data.api.GatewayUploadInitResponse) : app.hapi.data.api.GatewayUploadApi {
+        override suspend fun initGatewayUpload(sessionId: String, request: app.hapi.data.api.GatewayUploadInitRequest) = init()
+        override suspend fun completeGatewayUpload(sessionId: String, uploadId: String) = error("unused")
+        override suspend fun getGatewayUploadJob(sessionId: String, jobId: String) = error("unused")
+        override suspend fun abortGatewayUpload(sessionId: String, id: String) = Unit
+    }
+
+    private fun gatewayHarness(scope: kotlinx.coroutines.CoroutineScope, api: FakeUploadApi, hub: NoGatewayHub) =
+        ComposerAttachments(
+            api = api,
+            sessionId = SESSION,
+            scope = scope,
+            detachedCleanupScope = scope,
+            encodeDispatcher = scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher
+                ?: Dispatchers.Default,
+            gateway = GatewayAttachmentUploader(hub, okhttp3.OkHttpClient()),
+        )
+
+    @Test
+    fun `gateway unavailable falls back to the classic hub upload`() = runTest {
+        val api = FakeUploadApi()
+        val hub = NoGatewayHub { app.hapi.data.api.GatewayUploadInitResponse(success = false, code = "gateway_upload_unavailable") }
+        val tray = gatewayHarness(backgroundScope, api, hub)
+
+        tray.add(prepared())
+
+        tray.items.first { it.singleOrNull()?.status == ComposerAttachmentStatus.Ready }
+        assertEquals(1, api.uploads.value.size)
+    }
+
+    @Test
+    fun `too large settles Failed with the too-large marker and no classic retry`() = runTest {
+        val api = FakeUploadApi()
+        val hub = NoGatewayHub { throw app.hapi.data.api.ApiError(413, "upload_too_large") }
+        val tray = gatewayHarness(backgroundScope, api, hub)
+
+        tray.add(prepared())
+
+        val chip = tray.items.first { it.singleOrNull()?.status == ComposerAttachmentStatus.Failed }.single()
+        assertEquals(ComposerAttachments.TOO_LARGE, chip.error)
+        assertTrue(api.uploads.value.isEmpty())
+    }
 }

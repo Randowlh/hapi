@@ -205,7 +205,8 @@ class AppGraph(context: Context) {
         .build()
 
     /**
-     * Bare client for HAPI file-gateway downloads (`generated-image.gateway.url`).
+     * Bare client for HAPI file-gateway traffic: downloads of
+     * `generated-image.gateway.url` and attachment chunk PUTs to `putUrl`.
      * The URL is itself the credential; this client deliberately has no auth
      * interceptor so the hub JWT is never sent to the gateway host. Generous
      * read timeout: files go up to 2 GiB over mobile links.
@@ -213,6 +214,8 @@ class AppGraph(context: Context) {
     val gatewayHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        // Attachment chunks (8 MiB PUTs) on slow uplinks.
+        .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(false)
         .build()

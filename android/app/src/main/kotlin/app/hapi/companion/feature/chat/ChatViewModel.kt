@@ -437,6 +437,8 @@ class ChatViewModel(
     /** null ⇒ scratchlist UI hidden (badge, park) — tests/previews without a store. */
     private val scratchlist: SessionScratchlist? = null,
     private val recentSkills: RecentSkills? = null,
+    /** Attachment uploads through the file gateway (web parity); null ⇒ classic hub upload only. */
+    private val gatewayUploader: app.hapi.companion.feature.chat.attachments.GatewayAttachmentUploader? = null,
     private val pipelineDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val pipelineIntervalMs: Long = PIPELINE_INTERVAL_MS,
     private val draftSaveDebounceMs: Long = DRAFT_SAVE_DEBOUNCE_MS,
@@ -593,7 +595,7 @@ class ChatViewModel(
      * Composer attachment tray (B-M3f). The screen feeds prepared picks in
      * and renders `attachments.items`; [sendMessage] consumes the Ready set.
      */
-    val attachments = ComposerAttachments(api = api, sessionId = sessionId, scope = scope)
+    val attachments = ComposerAttachments(api = api, sessionId = sessionId, scope = scope, gateway = gatewayUploader)
     private val queuedOpPending = MutableStateFlow(false)
     private val permissionOverrides = MutableStateFlow<Map<String, PermissionRowOverride>>(emptyMap())
     private val configOpPending = MutableStateFlow(false)

@@ -49,6 +49,12 @@ data class ComposerAttachmentUi(
     /** JPEG thumbnail bytes for image picks; null renders a file glyph. */
     val previewBytes: ByteArray?,
     val status: ComposerAttachmentStatus,
+    /** Upload progress 0..1 while [ComposerAttachmentStatus.Uploading]; null until the first bytes go out. */
+    val progress: Float? = null,
+    /** Which leg [progress] measures (gateway uploads have two; the classic upload only [UploadPhase.UPLOAD]). */
+    val phase: UploadPhase = UploadPhase.UPLOAD,
+    /** Why the last attempt failed, when known (e.g. file too large). */
+    val error: String? = null,
 )
 
 /**
@@ -86,6 +92,11 @@ class ComposerAttachments(
     private val encodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** [discardAllDetached] launch target; null ⇒ GlobalScope (production). */
     private val detachedCleanupScope: CoroutineScope? = null,
+    /**
+     * Phone → file gateway → agent machine (web `uploadViaGateway`); the
+     * classic base64 upload is the fallback. Null ⇒ classic only.
+     */
+    private val gateway: GatewayAttachmentUploader? = null,
 ) {
     private class Entry(
         val ui: ComposerAttachmentUi,
@@ -133,7 +144,7 @@ class ComposerAttachments(
             } ?: return@update list
             payload = entry
             list.map {
-                if (it.ui.id == id) Entry(it.ui.copy(status = ComposerAttachmentStatus.Uploading), bytes = it.bytes)
+                if (it.ui.id == id) Entry(it.ui.copy(status = ComposerAttachmentStatus.Uploading, progress = null, phase = UploadPhase.UPLOAD, error = null), bytes = it.bytes)
                 else it
             }
         }
@@ -204,13 +215,48 @@ class ComposerAttachments(
 
     private fun upload(id: String, filename: String, mimeType: String, bytes: ByteArray) {
         scope.launch {
-            val base64 = withContext(encodeDispatcher) { Base64.getEncoder().encodeToString(bytes) }
-            val path = try {
-                val response = api.uploadFile(sessionId, filename, base64, mimeType)
-                if (response.success) response.path else null
+            var lastStep: Pair<UploadPhase, Int>? = null
+            fun progress(phase: UploadPhase, fraction: Float) {
+                // Whole-percent steps per phase: at most ~200 chip updates per upload.
+                val step = phase to (fraction * 100).toInt().coerceIn(0, 100)
+                if (step == lastStep) return
+                lastStep = step
+                entries.update { list ->
+                    list.map { entry ->
+                        if (entry.ui.id == id && entry.ui.status == ComposerAttachmentStatus.Uploading) {
+                            Entry(entry.ui.copy(progress = step.second / 100f, phase = phase), path = entry.path, bytes = entry.bytes)
+                        } else {
+                            entry
+                        }
+                    }
+                }
+            }
+
+            var failure: String? = null
+            val path: String? = try {
+                val viaGateway = gateway?.let { uploader ->
+                    try {
+                        uploader.upload(sessionId, filename, mimeType, bytes) { p -> progress(p.phase, p.fraction) }
+                            .also { logRoute("gateway", bytes.size) }
+                    } catch (unavailable: GatewayUploadUnavailable) {
+                        logRoute("classic (gateway unavailable: ${unavailable.message})", bytes.size)
+                        null // old hub/runner or gateway unreachable: classic upload below
+                    }
+                }
+                viaGateway ?: run {
+                    val base64 = withContext(encodeDispatcher) { Base64.getEncoder().encodeToString(bytes) }
+                    val response = api.uploadFileWithProgress(sessionId, filename, base64, mimeType) { sent, total ->
+                        if (total > 0) progress(UploadPhase.UPLOAD, sent.toFloat() / total)
+                    }
+                    if (response.success) response.path else null.also { failure = response.error }
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (_: Exception) {
+            } catch (error: app.hapi.data.api.ApiError) {
+                failure = if (error.status == 413 || error.code == "upload_too_large") TOO_LARGE else error.message
+                null
+            } catch (error: Exception) {
+                failure = error.message
                 null
             }
 
@@ -222,8 +268,8 @@ class ComposerAttachments(
                     when {
                         entry.ui.id != id -> entry
                         // Success: drop the payload bytes — only the preview stays.
-                        path != null -> Entry(entry.ui.copy(status = ComposerAttachmentStatus.Ready), path = path)
-                        else -> Entry(entry.ui.copy(status = ComposerAttachmentStatus.Failed), bytes = entry.bytes)
+                        path != null -> Entry(entry.ui.copy(status = ComposerAttachmentStatus.Ready, progress = null), path = path)
+                        else -> Entry(entry.ui.copy(status = ComposerAttachmentStatus.Failed, error = failure), bytes = entry.bytes)
                     }
                 }
             }
@@ -232,5 +278,15 @@ class ComposerAttachments(
                 runCatching { api.deleteUpload(sessionId, path) }
             }
         }
+    }
+
+    /** Route diagnostics only (no URLs, ids or tokens); `adb logcat -s HapiUpload`. */
+    private fun logRoute(route: String, size: Int) {
+        runCatching { android.util.Log.i("HapiUpload", "attachment $size bytes via $route") }
+    }
+
+    companion object {
+        /** [ComposerAttachmentUi.error] marker: the hub refused the size (413 / `upload_too_large`). */
+        const val TOO_LARGE = "upload_too_large"
     }
 }
