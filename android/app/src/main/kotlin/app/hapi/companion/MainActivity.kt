@@ -14,6 +14,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.lifecycleScope
 import app.hapi.companion.di.AppGraph
 import app.hapi.companion.di.LocalAppGraph
@@ -22,6 +26,11 @@ import app.hapi.companion.feature.settings.ThemeMode
 import app.hapi.companion.feature.settings.ThemeSettings
 import app.hapi.companion.feature.share.parseSharedIntent
 import app.hapi.companion.push.PushBinding
+import app.hapi.companion.ui.adaptive.LocalWindowLayout
+import app.hapi.companion.ui.adaptive.WindowLayout
+import app.hapi.companion.ui.adaptive.listPaneWidth
+import app.hapi.companion.ui.adaptive.rememberScaledDensity
+import app.hapi.companion.ui.adaptive.useTwoPane
 import app.hapi.companion.ui.theme.HapiTheme
 import app.hapi.protocol.pairing.BindLink
 import kotlinx.coroutines.flow.first
@@ -89,8 +98,25 @@ class MainActivity : AppCompatActivity() {
                 oled = theme.mode == ThemeMode.OLED,
                 preset = theme.preset,
             ) {
-                CompositionLocalProvider(LocalAppGraph provides appGraph) {
-                    HapiNavigation()
+                // Settings → Appearance text size / UI scale apply app-wide by
+                // swapping the density every composable measures against.
+                val density = rememberScaledDensity(uiScale = theme.uiScale, textScale = theme.textScale)
+                CompositionLocalProvider(
+                    LocalAppGraph provides appGraph,
+                    LocalDensity provides density,
+                ) {
+                    // Foldables / tablets: session list + chat side by side once
+                    // the window is wide enough (measured in the scaled dp, so a
+                    // larger UI scale needs a wider window before splitting).
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val windowLayout = WindowLayout(
+                            twoPane = useTwoPane(theme.twoPane, maxWidth),
+                            listWidth = listPaneWidth(maxWidth),
+                        )
+                        CompositionLocalProvider(LocalWindowLayout provides windowLayout) {
+                            HapiNavigation()
+                        }
+                    }
                 }
             }
         }

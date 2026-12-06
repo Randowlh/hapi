@@ -916,4 +916,16 @@
     <string name="chat_model_error_bridge">Bridge &amp; retry</string>
     <string name="chat_model_error_bridging">Bridging…</string>
     <string name="chat_model_error_failed">Could not update the model error</string>
+    <!-- Display & layout (text size, UI scale, two-pane on foldables) -->
+    <string name="settings_section_display">Display &amp; layout</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="settings_text_size_description">Scales text on top of the system font size.</string>
+    <string name="settings_text_size_preview">Preview: this is how chat text will look.</string>
+    <string name="settings_ui_scale">Interface scale</string>
+    <string name="settings_ui_scale_description">Scales everything — text, spacing and icons. Handy on the inner screen of a foldable.</string>
+    <string name="settings_two_pane">Two-pane layout</string>
+    <string name="settings_two_pane_description">On wide screens (unfolded foldables, tablets, landscape) show the session list beside the chat.</string>
+    <string name="settings_display_reset">Reset text size and scale</string>
+    <string name="two_pane_empty_title">No session selected</string>
+    <string name="two_pane_empty_body">Pick a session from the list to open the chat here.</string>
 </resources>

@@ -131,6 +131,54 @@ class ThemePrefsTest {
     }
 
     @Test
+    fun `display scales and two-pane round-trip and survive a cold start`() = runTest {
+        val file = storeFile("display")
+
+        val firstScope = newScope()
+        try {
+            val prefs = ThemePrefs(PreferenceDataStoreFactory.create(scope = firstScope) { file })
+            val defaults = prefs.settings.first()
+            assertEquals(1f, defaults.textScale)
+            assertEquals(1f, defaults.uiScale)
+            assertEquals(true, defaults.twoPane)
+
+            prefs.setTextScale(1.3f)
+            prefs.setUiScale(0.9f)
+            prefs.setTwoPane(false)
+        } finally {
+            firstScope.coroutineContext[Job]?.cancelAndJoin()
+        }
+
+        val secondScope = newScope()
+        try {
+            val settings = ThemePrefs(PreferenceDataStoreFactory.create(scope = secondScope) { file }).settings.first()
+            assertEquals(1.3f, settings.textScale)
+            assertEquals(0.9f, settings.uiScale)
+            assertEquals(false, settings.twoPane)
+        } finally {
+            secondScope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `out-of-range or corrupt scales snap to the nearest allowed step`() = runTest {
+        val scope = newScope()
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { storeFile("scales") }
+            dataStore.edit {
+                it[ThemePrefs.TEXT_SCALE_KEY] = 9f
+                it[ThemePrefs.UI_SCALE_KEY] = Float.NaN
+            }
+            val settings = ThemePrefs(dataStore).settings.first()
+            assertEquals(DisplayScale.TEXT_STEPS.last(), settings.textScale)
+            assertEquals(1f, settings.uiScale)
+            assertEquals(1.1f, DisplayScale.snap(1.08f, DisplayScale.TEXT_STEPS))
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun `language choice round-trips and coexists with theme keys`() = runTest {
         val scope = newScope()
         try {

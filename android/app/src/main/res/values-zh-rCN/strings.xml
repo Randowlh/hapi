@@ -916,4 +916,16 @@
     <string name="chat_model_error_bridge">桥接并重试</string>
     <string name="chat_model_error_bridging">正在桥接…</string>
     <string name="chat_model_error_failed">无法更新模型错误</string>
+    <!-- Display & layout (text size, UI scale, two-pane on foldables) -->
+    <string name="settings_section_display">显示与布局</string>
+    <string name="settings_text_size">文字大小</string>
+    <string name="settings_text_size_description">在系统字号基础上调整应用内文字大小。</string>
+    <string name="settings_text_size_preview">预览：聊天正文将以这个大小显示。</string>
+    <string name="settings_ui_scale">界面缩放</string>
+    <string name="settings_ui_scale_description">同时缩放文字、间距和图标，适合折叠屏内屏使用。</string>
+    <string name="settings_two_pane">双栏布局</string>
+    <string name="settings_two_pane_description">宽屏（折叠屏展开、平板、横屏）时，左侧显示会话列表，右侧显示聊天。</string>
+    <string name="settings_display_reset">恢复默认文字大小和缩放</string>
+    <string name="two_pane_empty_title">未选择会话</string>
+    <string name="two_pane_empty_body">从左侧列表选择一个会话，在这里打开聊天。</string>
 </resources>

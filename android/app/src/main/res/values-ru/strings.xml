@@ -930,4 +930,16 @@
     <string name="chat_model_error_bridge">Мост и повтор</string>
     <string name="chat_model_error_bridging">Мост…</string>
     <string name="chat_model_error_failed">Не удалось обновить ошибку модели</string>
+    <!-- Display & layout (text size, UI scale, two-pane on foldables) -->
+    <string name="settings_section_display">Экран и макет</string>
+    <string name="settings_text_size">Размер текста</string>
+    <string name="settings_text_size_description">Масштаб текста поверх системного размера шрифта.</string>
+    <string name="settings_text_size_preview">Пример: так будет выглядеть текст чата.</string>
+    <string name="settings_ui_scale">Масштаб интерфейса</string>
+    <string name="settings_ui_scale_description">Масштабирует всё — текст, отступы и значки. Удобно на внутреннем экране складного телефона.</string>
+    <string name="settings_two_pane">Двухпанельный режим</string>
+    <string name="settings_two_pane_description">На широких экранах (разложенный складной телефон, планшет, альбомная ориентация) список сессий показывается рядом с чатом.</string>
+    <string name="settings_display_reset">Сбросить размер текста и масштаб</string>
+    <string name="two_pane_empty_title">Сессия не выбрана</string>
+    <string name="two_pane_empty_body">Выберите сессию в списке, чтобы открыть чат здесь.</string>
 </resources>

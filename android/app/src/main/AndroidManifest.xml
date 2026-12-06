@@ -49,9 +49,15 @@
         android:theme="@style/Theme.HapiCompanion"
         android:usesCleartextTraffic="false">
 
+        <!-- Folding/unfolding, multi-window resizing and rotation are handled
+             in place: the UI is all Compose and re-lays out from the new
+             window size (two-pane split on wide windows), so recreating the
+             activity would only flash the screen and drop scroll positions. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true"
+            android:resizeableActivity="true"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

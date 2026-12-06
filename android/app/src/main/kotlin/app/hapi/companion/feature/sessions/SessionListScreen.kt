@@ -55,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,6 +78,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +137,12 @@ import kotlinx.coroutines.delay
  * screen starts/stops the ViewModel — and with it the global SSE
  * subscription — with its composition.
  */
+/**
+ * Session currently open in the detail pane beside the list (two-pane layout
+ * on unfolded foldables / tablets). Its row is highlighted; null on phones.
+ */
+val LocalSelectedSessionId = compositionLocalOf<String?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionListScreen(
@@ -496,14 +504,19 @@ private fun SessionRow(
 ) {
     val summary = row.summary
     val unreadLabel = stringResource(R.string.sessions_unread)
+    val selected = LocalSelectedSessionId.current == row.id
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .combinedClickable(
                 onClick = { onOpen(row.id) },
                 onLongClick = { onLongPress(row) },
             )
-            .semantics(mergeDescendants = true) { if (row.unread) stateDescription = unreadLabel }
+            .semantics(mergeDescendants = true) {
+                if (row.unread) stateDescription = unreadLabel
+                this.selected = selected
+            }
             .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
