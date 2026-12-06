@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.hapi.companion.ui.theme.ColorThemePreset
 import java.io.IOException
@@ -41,7 +42,28 @@ data class ThemeSettings(
     /** Material You wallpaper color (effective only on API 31+, non-OLED, no preset). */
     val dynamicColor: Boolean = true,
     val preset: ColorThemePreset = ColorThemePreset.DEFAULT,
+    /** Text-only multiplier on top of the system font scale (see [DisplayScale]). */
+    val textScale: Float = 1f,
+    /** Whole-UI multiplier (dp and text together), like Android's "display size". */
+    val uiScale: Float = 1f,
+    /** Session list + chat side by side when the window is wide (unfolded foldables, tablets). */
+    val twoPane: Boolean = true,
 )
+
+/**
+ * Allowed steps for the in-app scale sliders. Persisted values are snapped to
+ * the nearest step, so a corrupt or out-of-range float can never blow up the
+ * layout.
+ */
+object DisplayScale {
+    val TEXT_STEPS: List<Float> = listOf(0.85f, 0.9f, 1f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f)
+    val UI_STEPS: List<Float> = listOf(0.8f, 0.85f, 0.9f, 0.95f, 1f, 1.05f, 1.1f, 1.15f, 1.2f, 1.3f)
+
+    fun snap(value: Float?, steps: List<Float>): Float {
+        if (value == null || value.isNaN()) return 1f
+        return steps.minBy { kotlin.math.abs(it - value) }
+    }
+}
 
 /**
  * Appearance persistence over the app-wide `hapi_prefs` DataStore. Read at
@@ -62,6 +84,9 @@ class ThemePrefs(private val dataStore: DataStore<Preferences>) {
                 mode = ThemeMode.fromStorageKey(prefs[MODE_KEY]),
                 dynamicColor = prefs[DYNAMIC_COLOR_KEY] ?: true,
                 preset = ColorThemePreset.fromStorageKey(prefs[PRESET_KEY]),
+                textScale = DisplayScale.snap(prefs[TEXT_SCALE_KEY], DisplayScale.TEXT_STEPS),
+                uiScale = DisplayScale.snap(prefs[UI_SCALE_KEY], DisplayScale.UI_STEPS),
+                twoPane = prefs[TWO_PANE_KEY] ?: true,
             )
         }
         .distinctUntilChanged()
@@ -78,9 +103,24 @@ class ThemePrefs(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[PRESET_KEY] = preset.storageKey }
     }
 
+    suspend fun setTextScale(scale: Float) {
+        dataStore.edit { it[TEXT_SCALE_KEY] = DisplayScale.snap(scale, DisplayScale.TEXT_STEPS) }
+    }
+
+    suspend fun setUiScale(scale: Float) {
+        dataStore.edit { it[UI_SCALE_KEY] = DisplayScale.snap(scale, DisplayScale.UI_STEPS) }
+    }
+
+    suspend fun setTwoPane(enabled: Boolean) {
+        dataStore.edit { it[TWO_PANE_KEY] = enabled }
+    }
+
     companion object {
         val MODE_KEY: Preferences.Key<String> = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("theme_dynamic_color")
         val PRESET_KEY: Preferences.Key<String> = stringPreferencesKey("theme_preset")
+        val TEXT_SCALE_KEY: Preferences.Key<Float> = floatPreferencesKey("display_text_scale")
+        val UI_SCALE_KEY: Preferences.Key<Float> = floatPreferencesKey("display_ui_scale")
+        val TWO_PANE_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("display_two_pane")
     }
 }

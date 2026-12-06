@@ -230,6 +230,18 @@ class SettingsViewModel(
         scope.launch { themePrefs.setPreset(preset) }
     }
 
+    fun setTextScale(scale: Float) {
+        scope.launch { themePrefs.setTextScale(scale) }
+    }
+
+    fun setUiScale(scale: Float) {
+        scope.launch { themePrefs.setUiScale(scale) }
+    }
+
+    fun setTwoPane(enabled: Boolean) {
+        scope.launch { themePrefs.setTwoPane(enabled) }
+    }
+
     fun setLanguage(language: AppLanguage) {
         scope.launch { languagePrefs.setLanguage(language) }
     }

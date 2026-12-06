@@ -1095,4 +1095,16 @@
     <string name="chat_warning_older_load_failed">過去のメッセージの読み込みに失敗しました。タップして再試行してください。</string>
     <string name="chat_warning_sync_failed">メッセージの同期に失敗しました。タップして再試行してください。</string>
     <string name="chat_attachment_uploading_percent">アップロード中 %1$d%%</string>
+    <!-- Display & layout (text size, UI scale, two-pane on foldables) -->
+    <string name="settings_section_display">表示とレイアウト</string>
+    <string name="settings_text_size">文字サイズ</string>
+    <string name="settings_text_size_description">システムの文字サイズに加えて、アプリ内の文字を拡大・縮小します。</string>
+    <string name="settings_text_size_preview">プレビュー：チャット本文はこの大きさで表示されます。</string>
+    <string name="settings_ui_scale">画面の拡大率</string>
+    <string name="settings_ui_scale_description">文字・余白・アイコンをまとめて拡大縮小します。折りたたみスマホの内側画面に便利です。</string>
+    <string name="settings_two_pane">2ペインレイアウト</string>
+    <string name="settings_two_pane_description">横幅の広い画面（折りたたみスマホを開いたとき・タブレット・横向き）では、セッション一覧をチャットの横に表示します。</string>
+    <string name="settings_display_reset">文字サイズと拡大率をリセット</string>
+    <string name="two_pane_empty_title">セッションが選択されていません</string>
+    <string name="two_pane_empty_body">左の一覧からセッションを選ぶと、ここにチャットが開きます。</string>
 </resources>

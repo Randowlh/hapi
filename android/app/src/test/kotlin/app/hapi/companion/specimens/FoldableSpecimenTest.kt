@@ -1,0 +1,109 @@
+package app.hapi.companion.specimens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import app.hapi.companion.feature.settings.AppLanguage
+import app.hapi.companion.feature.settings.HubInfoState
+import app.hapi.companion.feature.settings.SettingsGeneralContent
+import app.hapi.companion.feature.settings.ThemeSettings
+import app.hapi.companion.ui.adaptive.ListDetailLayout
+import app.hapi.companion.ui.adaptive.NoSessionSelectedPane
+import app.hapi.companion.ui.adaptive.WindowLayout
+import app.hapi.companion.ui.adaptive.listPaneWidth
+import app.hapi.companion.ui.adaptive.rememberScaledDensity
+import app.hapi.companion.ui.theme.HapiTheme
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Foldable / display-scale specimens: the Settings → Display section and the
+ * list/detail split at an unfolded inner-screen size (≈ 7.9" book foldable).
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FoldableSpecimenTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Composable
+    private fun Settings(theme: ThemeSettings) {
+        SettingsGeneralContent(
+            theme = theme,
+            language = AppLanguage.SIMPLIFIED_CHINESE,
+            hubUrl = "https://hub.example.com",
+            hubInfo = HubInfoState.Loading,
+            onSetThemeMode = {},
+            onSetDynamicColor = {},
+            onSetPreset = {},
+            onSetLanguage = {},
+            onRetryHubInfo = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w411dp-h1400dp-xxhdpi")
+    fun displaySettingsPhone() {
+        compose.setContent {
+            HapiTheme(darkTheme = false, dynamicColor = false) { Settings(ThemeSettings()) }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/specimens/foldable-settings-phone.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w411dp-h1400dp-xxhdpi")
+    fun displaySettingsLargeText() {
+        val theme = ThemeSettings(textScale = 1.3f)
+        compose.setContent {
+            HapiTheme(darkTheme = true, dynamicColor = false) {
+                CompositionLocalProvider(
+                    LocalDensity provides rememberScaledDensity(theme.uiScale, theme.textScale),
+                ) { Settings(theme) }
+            }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/specimens/foldable-settings-text130.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w720dp-h800dp-xhdpi")
+    fun unfoldedTwoPane() {
+        compose.setContent {
+            HapiTheme(darkTheme = false, dynamicColor = false) {
+                Surface(Modifier.fillMaxSize()) {
+                    ListDetailLayout(
+                        layout = WindowLayout(twoPane = true, listWidth = listPaneWidth(720.dp)),
+                        list = {
+                            Column(Modifier.fillMaxSize()) {
+                                listOf("修复登录重定向", "折叠屏双栏布局", "升级 Gradle", "重构会话列表").forEach {
+                                    Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(16.dp))
+                                    HorizontalDivider()
+                                }
+                            }
+                        },
+                    ) { NoSessionSelectedPane() }
+                }
+            }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/specimens/foldable-two-pane.png")
+    }
+}

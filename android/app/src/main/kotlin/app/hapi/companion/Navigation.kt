@@ -2,16 +2,26 @@ package app.hapi.companion
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +72,10 @@ import app.hapi.companion.feature.files.MarkdownPreviewPrefs
 import app.hapi.companion.feature.files.PendingDownloadPrefs
 import app.hapi.companion.feature.files.ViewerMode
 import app.hapi.companion.feature.home.HomeScreen
+import app.hapi.companion.feature.sessions.LocalSelectedSessionId
+import app.hapi.companion.ui.adaptive.ListDetailLayout
+import app.hapi.companion.ui.adaptive.LocalWindowLayout
+import app.hapi.companion.ui.adaptive.NoSessionSelectedPane
 import app.hapi.companion.feature.newsession.ApiNewSessionGateway
 import app.hapi.companion.feature.newsession.NewSessionPrefs
 import app.hapi.companion.feature.newsession.NewSessionScreen
@@ -404,6 +418,16 @@ fun HapiNavigation() {
         )
     }
 
+    // Foldables / tablets (MainActivity resolves the split from the window
+    // width): inside the split, moving between the list and a chat (or chat
+    // to chat) only swaps the detail pane — skip the full-screen crossfade so
+    // the list does not flash.
+    val windowLayout by rememberUpdatedState(LocalWindowLayout.current)
+    fun splitPaneMove(from: NavBackStackEntry, to: NavBackStackEntry): Boolean =
+        windowLayout.twoPane &&
+            from.destination.route in SPLIT_ROUTES &&
+            to.destination.route in SPLIT_ROUTES
+
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Routes.SHARE, arguments = listOf(navArgument("requestId") { type = NavType.StringType })) { entry ->
             val batch = shares.find { it.id == entry.arguments?.getString("requestId") } ?: return@composable
@@ -435,33 +459,42 @@ fun HapiNavigation() {
                 } } },
             )
         }
-        composable(Routes.HOME) {
+        composable(
+            Routes.HOME,
+            enterTransition = { if (splitPaneMove(initialState, targetState)) EnterTransition.None else null },
+            exitTransition = { if (splitPaneMove(initialState, targetState)) ExitTransition.None else null },
+            popEnterTransition = { if (splitPaneMove(initialState, targetState)) EnterTransition.None else null },
+            popExitTransition = { if (splitPaneMove(initialState, targetState)) ExitTransition.None else null },
+        ) {
             val activeHubUrl = registryState.activeHubUrl ?: return@composable
             val hubGraph = activeHubGraph ?: return@composable
-            val scope = rememberCoroutineScope()
             val holder = viewModel<SessionListViewModelHolder>(
                 key = "sessions",
                 factory = viewModelFactory { SessionListViewModelHolder() },
             )
-            HomeScreen(
-                viewModel = holder.forHub(hubGraph, graph.sessionListOrderPrefs),
-                activeHubUrl = activeHubUrl,
-                pairedHubs = registryState.hubs,
-                onSwitchHub = { hub -> scope.launch { graph.hubRegistry.setActiveHub(hub) } },
-                onPairAnotherHub = { navController.navigate(Routes.PAIRING) },
-                onSignOut = { scope.launch { graph.signOut(activeHubUrl) } },
-                onOpenSession = { sessionId -> navController.navigate(Routes.chat(sessionId)) },
-                onNewSession = { navController.navigate(Routes.newSession()) },
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                connectionChrome = hubGraph.connectionChrome,
-                runnerSkewChrome = hubGraph.runnerSkewChrome,
-                sessionExport = remember(hubGraph, graph) {
-                    SessionExportSupport(
-                        fetcher = ApiSessionExportFetcher(hubGraph.session.api),
-                        formatStore = graph.sessionExportFormatStore,
+            val layout = LocalWindowLayout.current
+            // The list keeps its slot whether or not the placeholder pane is
+            // shown, so unfolding does not reset search/filter UI state.
+            Row(Modifier.fillMaxSize()) {
+                Box(
+                    if (layout.twoPane) Modifier.width(layout.listWidth).fillMaxHeight()
+                    else Modifier.weight(1f).fillMaxHeight(),
+                ) {
+                    HomePane(
+                        graph = graph,
+                        hubGraph = hubGraph,
+                        activeHubUrl = activeHubUrl,
+                        pairedHubs = registryState.hubs,
+                        viewModel = holder.forHub(hubGraph, graph.sessionListOrderPrefs),
+                        navController = navController,
+                        onOpenSession = { sessionId -> navController.navigate(Routes.chat(sessionId)) },
                     )
-                },
-            )
+                }
+                if (layout.twoPane) {
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(Modifier.weight(1f).fillMaxHeight()) { NoSessionSelectedPane() }
+                }
+            }
         }
 
         composable(Routes.SETTINGS) {
@@ -541,9 +574,21 @@ fun HapiNavigation() {
         composable(
             route = Routes.CHAT,
             arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
+            enterTransition = { if (splitPaneMove(initialState, targetState)) EnterTransition.None else null },
+            exitTransition = { if (splitPaneMove(initialState, targetState)) ExitTransition.None else null },
+            popEnterTransition = { if (splitPaneMove(initialState, targetState)) EnterTransition.None else null },
+            popExitTransition = { if (splitPaneMove(initialState, targetState)) ExitTransition.None else null },
         ) { entry ->
             val sessionId = entry.arguments?.getString("sessionId") ?: return@composable
             val hubGraph = activeHubGraph?.takeIf { it.hubUrl == registryState.activeHubUrl } ?: return@composable
+            // Two-pane: the list beside the chat is the home entry's own list
+            // (same ViewModel, same filters/search), so it only exists when
+            // home is underneath this chat — which every chat entry path keeps.
+            val homeEntry = remember(entry) {
+                runCatching { navController.getBackStackEntry(Routes.HOME) }.getOrNull()
+            }
+            val windowLayout = LocalWindowLayout.current
+            val chatLayout = if (homeEntry == null) windowLayout.copy(twoPane = false) else windowLayout
             val appContext = LocalContext.current.applicationContext
 
             // Feed the FCM suppress-when-open rule: while this chat is on
@@ -597,6 +642,37 @@ fun HapiNavigation() {
                 navController.popBackStack()
             } } }
             BackHandler(enabled = assignedShare != null, onBack = closeChat)
+            ListDetailLayout(
+                layout = chatLayout,
+                list = {
+                    val activeHubUrl = registryState.activeHubUrl ?: return@ListDetailLayout
+                    val owner = homeEntry ?: return@ListDetailLayout
+                    val listHolder = viewModel<SessionListViewModelHolder>(
+                        viewModelStoreOwner = owner,
+                        key = "sessions",
+                        factory = viewModelFactory { SessionListViewModelHolder() },
+                    )
+                    CompositionLocalProvider(LocalSelectedSessionId provides sessionId) {
+                        HomePane(
+                            graph = graph,
+                            hubGraph = hubGraph,
+                            activeHubUrl = activeHubUrl,
+                            pairedHubs = registryState.hubs,
+                            viewModel = listHolder.forHub(hubGraph, graph.sessionListOrderPrefs),
+                            navController = navController,
+                            onOpenSession = { target ->
+                                if (target != sessionId) {
+                                    // Swap the detail pane: the list's home entry
+                                    // stays the only thing under the new chat.
+                                    navController.navigate(Routes.chat(target)) {
+                                        popUpTo(Routes.HOME)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                },
+            ) {
             ChatHost(
                 viewModel = holder.viewModel,
                 media = remember(hubGraph, sessionId, appContext) {
@@ -653,6 +729,7 @@ fun HapiNavigation() {
                     )
                 },
             )
+            }
         }
 
         composable(
@@ -994,6 +1071,42 @@ fun HapiNavigation() {
             }
         }
     }
+}
+
+/** Routes that render inside the list/detail split on wide windows. */
+private val SPLIT_ROUTES = setOf(Routes.HOME, Routes.CHAT)
+
+/** The session list with its hub top bar — full screen, or the left pane of the split. */
+@Composable
+private fun HomePane(
+    graph: AppGraph,
+    hubGraph: HubGraph,
+    activeHubUrl: String,
+    pairedHubs: List<String>,
+    viewModel: SessionListViewModel,
+    navController: NavHostController,
+    onOpenSession: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    HomeScreen(
+        viewModel = viewModel,
+        activeHubUrl = activeHubUrl,
+        pairedHubs = pairedHubs,
+        onSwitchHub = { hub -> scope.launch { graph.hubRegistry.setActiveHub(hub) } },
+        onPairAnotherHub = { navController.navigate(Routes.PAIRING) },
+        onSignOut = { scope.launch { graph.signOut(activeHubUrl) } },
+        onOpenSession = onOpenSession,
+        onNewSession = { navController.navigate(Routes.newSession()) },
+        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+        connectionChrome = hubGraph.connectionChrome,
+        runnerSkewChrome = hubGraph.runnerSkewChrome,
+        sessionExport = remember(hubGraph, graph) {
+            SessionExportSupport(
+                fetcher = ApiSessionExportFetcher(hubGraph.session.api),
+                formatStore = graph.sessionExportFormatStore,
+            )
+        },
+    )
 }
 
 private data class ComposedChat(val hubUrl: String, val viewModel: ChatViewModel)

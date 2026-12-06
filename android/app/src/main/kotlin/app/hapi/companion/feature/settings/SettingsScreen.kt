@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -31,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +48,7 @@ import app.hapi.companion.R
 import app.hapi.companion.ui.theme.ColorThemePreset
 import app.hapi.protocol.wire.SUPPORTED_PROTOCOL_VERSION
 import app.hapi.protocol.wire.TranscriptionProviderInfo
+import kotlin.math.roundToInt
 
 /**
  * General subpage of the settings hub (P2 IA): the catch-all category for
@@ -86,6 +90,9 @@ fun SettingsGeneralScreen(
         onSetThemeMode = viewModel::setThemeMode,
         onSetDynamicColor = viewModel::setDynamicColor,
         onSetPreset = viewModel::setPreset,
+        onSetTextScale = viewModel::setTextScale,
+        onSetUiScale = viewModel::setUiScale,
+        onSetTwoPane = viewModel::setTwoPane,
         onSetLanguage = viewModel::setLanguage,
         onRetryHubInfo = viewModel::retryHubInfo,
         cursorRetry = cursorRetry,
@@ -118,6 +125,9 @@ internal fun SettingsGeneralContent(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
     onSetPreset: (ColorThemePreset) -> Unit,
+    onSetTextScale: (Float) -> Unit = {},
+    onSetUiScale: (Float) -> Unit = {},
+    onSetTwoPane: (Boolean) -> Unit = {},
     onSetLanguage: (AppLanguage) -> Unit,
     onRetryHubInfo: () -> Unit,
     cursorRetry: CursorRetrySetting = CursorRetrySetting(),
@@ -200,6 +210,43 @@ internal fun SettingsGeneralContent(
                         checked = theme.dynamicColor && dynamicColorAvailable,
                         enabled = dynamicColorAvailable,
                         onCheckedChange = onSetDynamicColor,
+                    )
+                }
+            }
+
+            SettingsSection(title = stringResource(R.string.settings_section_display)) {
+                ScaleSliderRow(
+                    label = stringResource(R.string.settings_text_size),
+                    description = stringResource(R.string.settings_text_size_description),
+                    value = theme.textScale,
+                    steps = DisplayScale.TEXT_STEPS,
+                    onCommit = onSetTextScale,
+                    preview = stringResource(R.string.settings_text_size_preview),
+                )
+                SettingsDivider()
+                ScaleSliderRow(
+                    label = stringResource(R.string.settings_ui_scale),
+                    description = stringResource(R.string.settings_ui_scale_description),
+                    value = theme.uiScale,
+                    steps = DisplayScale.UI_STEPS,
+                    onCommit = onSetUiScale,
+                )
+                SettingsDivider()
+                SwitchRow(
+                    label = stringResource(R.string.settings_two_pane),
+                    description = stringResource(R.string.settings_two_pane_description),
+                    checked = theme.twoPane,
+                    enabled = true,
+                    onCheckedChange = onSetTwoPane,
+                )
+                if (theme.textScale != 1f || theme.uiScale != 1f) {
+                    SettingsDivider()
+                    SettingsRow(
+                        label = stringResource(R.string.settings_display_reset),
+                        onClick = {
+                            onSetTextScale(1f)
+                            onSetUiScale(1f)
+                        },
                     )
                 }
             }
@@ -518,6 +565,66 @@ private fun SwitchRow(
         }
         Spacer(modifier = Modifier.padding(start = 12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+/**
+ * Discrete scale slider. The value is committed on release only: the scale
+ * re-lays out the whole app (this screen included), which would yank the
+ * thumb out from under the finger mid-drag. [preview] text renders at the
+ * pending scale meanwhile so the effect is visible before committing.
+ */
+@Composable
+private fun ScaleSliderRow(
+    label: String,
+    description: String,
+    value: Float,
+    steps: List<Float>,
+    onCommit: (Float) -> Unit,
+    preview: String? = null,
+) {
+    val committedIndex = steps.indices.minBy { kotlin.math.abs(steps[it] - value) }
+    var position by remember(value) { mutableFloatStateOf(committedIndex.toFloat()) }
+    val pending = steps[position.roundToInt().coerceIn(steps.indices)]
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                text = "${(pending * 100).roundToInt()}%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Slider(
+            value = position,
+            onValueChange = { position = it },
+            onValueChangeFinished = {
+                val chosen = steps[position.roundToInt().coerceIn(steps.indices)]
+                if (chosen != value) onCommit(chosen)
+            },
+            valueRange = 0f..(steps.size - 1).toFloat(),
+            steps = (steps.size - 2).coerceAtLeast(0),
+        )
+        if (preview != null) {
+            val base = MaterialTheme.typography.bodyLarge
+            val ratio = pending / value
+            Text(
+                text = preview,
+                style = base.copy(fontSize = base.fontSize * ratio, lineHeight = base.lineHeight * ratio),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
     }
 }
 
