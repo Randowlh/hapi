@@ -19,6 +19,13 @@
         android:name="android.permission.FOREGROUND_SERVICE"
         tools:node="remove" />
 
+    <!-- Chat file cards: "Open" on an .apk hands it to the system package
+         installer via ACTION_VIEW. Since Android 8 the installer silently
+         finishes (no UI at all) when the requesting app does not declare
+         this permission; with it, the user gets the standard "allow this
+         source" prompt once and then the install sheet. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- QR pairing only; the app is fully usable without a camera
          (manual hub URL + token entry), hence required="false". -->
     <uses-permission android:name="android.permission.CAMERA" />
