@@ -50,6 +50,14 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.os.SystemClock
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import app.hapi.companion.feature.chat.blocks.DownloadProgress
+import app.hapi.companion.feature.chat.blocks.DownloadProgressPanel
+import coil.imageLoader
+import androidx.core.net.toUri
 
 /** Text previews read at most this much of a file. */
 private const val TEXT_PREVIEW_LIMIT_BYTES = 512 * 1024
@@ -118,49 +126,73 @@ private sealed interface Fetch {
 @Composable
 private fun GeneratedPreview(block: GeneratedImageBlock) {
     val media = LocalChatMedia.current
+    val gateway = block.gateway
     val url = remember(block.imageId) { media.generatedImageUrl(block.imageId) }
+    val plainLoader = LocalContext.current.imageLoader
+    val kind = remember(block.mimeType, block.fileName) {
+        previewKind(block.mimeType, block.fileName) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+    }
 
-    // Images stream straight through the authed, disk-cached image loader.
-    if (generatedMediaKind(block.mimeType) == GeneratedMediaKind.IMAGE && url != null && media.imageLoader != null) {
-        ZoomableBox {
-            AsyncImage(
-                model = url,
-                imageLoader = media.imageLoader,
-                contentDescription = block.fileName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+    // Images stream through Coil: the gateway URL on the plain loader, or the
+    // authed, disk-cached hub endpoint.
+    if (generatedMediaKind(block.mimeType) == GeneratedMediaKind.IMAGE) {
+        val model = gateway?.url ?: url
+        val loader = if (gateway != null) plainLoader else media.imageLoader
+        if (model != null && loader != null) {
+            ZoomableBox {
+                AsyncImage(
+                    model = model,
+                    imageLoader = loader,
+                    contentDescription = block.fileName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            return
+        }
+    }
+    // Gateway video/audio play straight from the Range-capable URL.
+    if (gateway != null && kind == PreviewKind.VIDEO) {
+        VideoPreview(gateway.url.toUri())
+        return
+    }
+    if (gateway != null && kind == PreviewKind.AUDIO) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
+            GeneratedAudioPlayer(gateway.url, block.fileName)
         }
         return
     }
 
+    var progress by remember(block.imageId) { mutableStateOf<DownloadProgress?>(null) }
+    val startedAt = remember(block.imageId) { SystemClock.elapsedRealtime() }
     val fetch by produceState<Fetch>(Fetch.Loading, block.imageId) {
+        val gatewayFetcher = media.fetchGatewayMedia
         val fetcher = media.fetchGeneratedMedia
-        value = if (fetcher == null || url == null) {
-            Fetch.Failed(null)
-        } else {
-            try {
-                Fetch.Ready(fetcher(url, block.imageId, block.fileName))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (t: Throwable) {
-                Fetch.Failed(t.message)
+        value = try {
+            when {
+                gateway != null && gatewayFetcher != null ->
+                    Fetch.Ready(gatewayFetcher(gateway, block.imageId, block.fileName) { progress = it })
+                fetcher != null && url != null -> Fetch.Ready(fetcher(url, block.imageId, block.fileName))
+                else -> Fetch.Failed(null)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            Fetch.Failed(t.message)
         }
     }
     when (val state = fetch) {
-        Fetch.Loading -> PreviewLoading()
+        Fetch.Loading -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            DownloadProgressPanel(progress = progress, startedAtMillis = startedAt, onCancel = null)
+        }
         is Fetch.Failed -> PreviewMessage(state.message ?: stringResource(R.string.preview_failed))
-        is Fetch.Ready -> FilePreview(state.file, block)
+        is Fetch.Ready -> FilePreview(state.file, block, kind)
     }
 }
 
 /** Routes a downloaded file to its renderer. */
 @Composable
-private fun FilePreview(file: File, block: GeneratedImageBlock) {
-    val kind = remember(block.mimeType, block.fileName) {
-        previewKind(block.mimeType, block.fileName) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
-    }
+private fun FilePreview(file: File, block: GeneratedImageBlock, kind: PreviewKind) {
     when (kind) {
         PreviewKind.PDF -> PdfViewer(file)
         PreviewKind.IMAGE -> ZoomableBox {
@@ -172,9 +204,9 @@ private fun FilePreview(file: File, block: GeneratedImageBlock) {
             )
         }
         PreviewKind.TEXT -> TextFilePreview(file, block.fileName)
-        PreviewKind.VIDEO -> VideoPreview(file)
+        PreviewKind.VIDEO -> VideoPreview(Uri.fromFile(file))
         PreviewKind.AUDIO -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
-            GeneratedAudioPlayer(file, block.fileName)
+            GeneratedAudioPlayer(file.absolutePath, block.fileName)
         }
         PreviewKind.UNSUPPORTED -> UnsupportedPreview(file, block)
     }
@@ -232,15 +264,15 @@ private fun readUpTo(input: java.io.InputStream, limit: Int): ByteArray {
 }
 
 @Composable
-private fun VideoPreview(file: File) {
-    val view = remember(file) { arrayOfNulls<VideoView>(1) }
-    DisposableEffect(file) { onDispose { view[0]?.stopPlayback() } }
+private fun VideoPreview(uri: Uri) {
+    val view = remember(uri) { arrayOfNulls<VideoView>(1) }
+    DisposableEffect(uri) { onDispose { view[0]?.stopPlayback() } }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { context ->
                 VideoView(context).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    setVideoURI(Uri.fromFile(file))
+                    setVideoURI(uri)
                     setMediaController(MediaController(context).also { it.setMediaPlayer(this) })
                     setOnPreparedListener { start() }
                     view[0] = this

@@ -937,4 +937,13 @@
     <string name="preview_text_truncated">Large file: showing the first %1$d KB.</string>
     <string name="preview_unsupported">This file type cannot be previewed in the app.</string>
     <string name="preview_image_title">Image</string>
+    <!-- File gateway downloads (progress readout) -->
+    <string name="media_download_progress">%1$s / %2$s · %3$d%%</string>
+    <string name="media_download_received">%1$s downloaded</string>
+    <string name="media_download_connecting">Connecting…</string>
+    <string name="media_download_elapsed">Elapsed %1$s</string>
+    <string name="media_download_speed">%1$s/s</string>
+    <string name="media_download_cancel">Cancel</string>
+    <string name="media_download_retry">Retry</string>
+    <string name="media_gate_with_size">%1$s (%2$s)</string>
 </resources>

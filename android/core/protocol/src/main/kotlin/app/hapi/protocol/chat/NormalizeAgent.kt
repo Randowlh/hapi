@@ -866,6 +866,7 @@ fun normalizeAgentRecord(
                         uuid = uuid,
                         parentUUID = null,
                         source = inlineMediaSourceFromWire(data["source"]),
+                        gateway = gatewayMediaRefFromWire(data["gateway"]),
                     )
                 ),
                 meta = meta,

@@ -80,6 +80,12 @@ import app.hapi.companion.feature.preview.LocalPreviewOpener
 import app.hapi.companion.feature.preview.PreviewKind
 import app.hapi.companion.feature.preview.PreviewTarget
 import app.hapi.companion.feature.preview.previewKind
+import android.os.SystemClock
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import coil.imageLoader
+import androidx.core.net.toUri
 
 /**
  * One hub-generated media block (`generated-image` on the wire; the hub
@@ -158,11 +164,15 @@ private fun GeneratedMediaErrorLine(label: String, error: String?, modifier: Mod
 @Composable
 private fun GeneratedImageCardContent(block: GeneratedImageBlock, modifier: Modifier = Modifier) {
     val media = LocalChatMedia.current
-    val url = remember(block.imageId) { media.generatedImageUrl(block.imageId) }
+    val gateway = block.gateway
+    // Gateway images load from the public gateway URL on the plain loader
+    // (no hub JWT); others keep the authed hub endpoint.
+    val url = remember(block.imageId, gateway) { gateway?.url ?: media.generatedImageUrl(block.imageId) }
     var viewerOpen by remember(block.id) { mutableStateOf(false) }
     var failed by remember(block.id) { mutableStateOf(false) }
     val label = mediaLabel(block)
-    val loader = media.imageLoader
+    val plainLoader = LocalContext.current.imageLoader
+    val loader = if (gateway != null) plainLoader else media.imageLoader
     val previewOpener = LocalPreviewOpener.current
 
     if (loader == null || url == null) {
@@ -233,21 +243,35 @@ private fun GeneratedImageCardContent(block: GeneratedImageBlock, modifier: Modi
 private fun GeneratedGatedMediaCardContent(block: GeneratedImageBlock, modifier: Modifier = Modifier) {
     val kind = generatedMediaKind(block.mimeType)
     val media = LocalChatMedia.current
+    val gateway = block.gateway
     val url = remember(block.imageId) { media.generatedImageUrl(block.imageId) }
     var loadRequested by remember(block.id) { mutableStateOf(false) }
+    var attempt by remember(block.id) { mutableIntStateOf(0) }
     var file by remember(block.id) { mutableStateOf<File?>(null) }
     var error by remember(block.id) { mutableStateOf<Throwable?>(null) }
+    var progress by remember(block.id) { mutableStateOf<DownloadProgress?>(null) }
+    var startedAt by remember(block.id) { mutableLongStateOf(0L) }
     val label = mediaLabel(block)
+    // Gateway video/audio stream straight from the (Range-capable) URL, like
+    // the web card: playback starts without waiting for the whole file.
+    val streams = gateway != null && (kind == GeneratedMediaKind.VIDEO || kind == GeneratedMediaKind.AUDIO)
 
-    LaunchedEffect(block.imageId, loadRequested) {
-        if (!loadRequested || file != null) return@LaunchedEffect
-        val fetcher = media.fetchGeneratedMedia
-        if (fetcher == null || url == null) {
-            error = GeneratedMediaUnavailableException()
-            return@LaunchedEffect
-        }
+    LaunchedEffect(block.imageId, loadRequested, attempt) {
+        if (!loadRequested || file != null || streams) return@LaunchedEffect
+        startedAt = SystemClock.elapsedRealtime()
+        progress = null
         try {
-            file = fetcher(url, block.imageId, block.fileName)
+            val gatewayFetcher = media.fetchGatewayMedia
+            file = if (gateway != null && gatewayFetcher != null) {
+                gatewayFetcher(gateway, block.imageId, block.fileName) { progress = it }
+            } else {
+                val fetcher = media.fetchGeneratedMedia
+                if (fetcher == null || url == null) {
+                    error = GeneratedMediaUnavailableException()
+                    return@LaunchedEffect
+                }
+                fetcher(url, block.imageId, block.fileName)
+            }
             error = null
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -259,22 +283,95 @@ private fun GeneratedGatedMediaCardContent(block: GeneratedImageBlock, modifier:
     GeneratedMediaCard(block, modifier) {
         val current = file
         when {
+            loadRequested && streams && gateway != null -> when (kind) {
+                GeneratedMediaKind.VIDEO -> GeneratedVideoPlayer(gateway.url.toUri(), block, label)
+                GeneratedMediaKind.AUDIO -> GeneratedAudioPlayer(gateway.url, label)
+                else -> Unit
+            }
             current != null -> when (kind) {
-                GeneratedMediaKind.VIDEO -> GeneratedVideoPlayer(current, block, label)
-                GeneratedMediaKind.AUDIO -> GeneratedAudioPlayer(current, label)
+                GeneratedMediaKind.VIDEO -> GeneratedVideoPlayer(Uri.fromFile(current), block, label)
+                GeneratedMediaKind.AUDIO -> GeneratedAudioPlayer(current.absolutePath, label)
                 GeneratedMediaKind.FILE -> GeneratedFileActions(current, block)
                 GeneratedMediaKind.IMAGE -> Unit // unreachable: images never gate
             }
-            error != null -> GeneratedMediaErrorLine(label, error!!.message)
-            !loadRequested -> GeneratedMediaGateButton(kind) { loadRequested = true }
-            else -> GeneratedMediaSkeleton()
+            error != null -> Column {
+                GeneratedMediaErrorLine(label, error!!.message)
+                TextButton(onClick = {
+                    error = null
+                    attempt += 1
+                }) { Text(stringResource(R.string.media_download_retry)) }
+            }
+            !loadRequested -> GeneratedMediaGateButton(kind, sizeBytes = gateway?.size) { loadRequested = true }
+            else -> DownloadProgressPanel(
+                progress = progress,
+                startedAtMillis = startedAt,
+                // Cancelling keeps the partial file: the next tap resumes it.
+                onCancel = { loadRequested = false },
+            )
+        }
+    }
+}
+
+/**
+ * Live download readout: determinate bar when the size is known, bytes
+ * received / total and percent, time spent so far (ticks even while no
+ * bytes arrive) and current speed.
+ */
+@Composable
+internal fun DownloadProgressPanel(
+    progress: DownloadProgress?,
+    startedAtMillis: Long,
+    onCancel: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(startedAtMillis) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            delay(500)
+        }
+    }
+    val elapsed = (now - startedAtMillis).coerceAtLeast(0)
+    val fraction = progress?.fraction
+    Column(modifier.widthIn(max = 448.dp).fillMaxWidth().padding(vertical = 4.dp)) {
+        if (fraction != null) {
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = when {
+                        progress != null && progress.totalBytes > 0 -> stringResource(
+                            R.string.media_download_progress,
+                            formatBytes(progress.receivedBytes),
+                            formatBytes(progress.totalBytes),
+                            ((fraction ?: 0f) * 100).toInt(),
+                        )
+                        progress != null -> stringResource(R.string.media_download_received, formatBytes(progress.receivedBytes))
+                        else -> stringResource(R.string.media_download_connecting)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                val speed = progress?.bytesPerSecond ?: 0
+                Text(
+                    text = stringResource(R.string.media_download_elapsed, formatElapsed(elapsed)) +
+                        if (speed > 0) " · " + stringResource(R.string.media_download_speed, formatBytes(speed)) else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.hapi.hint,
+                )
+            }
+            if (onCancel != null) {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.media_download_cancel)) }
+            }
         }
     }
 }
 
 /** Web G4 gate: h-48 w-72 subtle box whose label is the Load / Prepare button. */
 @Composable
-private fun GeneratedMediaGateButton(kind: GeneratedMediaKind, onLoad: () -> Unit) {
+private fun GeneratedMediaGateButton(kind: GeneratedMediaKind, sizeBytes: Long? = null, onLoad: () -> Unit) {
     Surface(
         onClick = onLoad,
         shape = RoundedCornerShape(12.dp),
@@ -283,8 +380,13 @@ private fun GeneratedMediaGateButton(kind: GeneratedMediaKind, onLoad: () -> Uni
         modifier = Modifier.widthIn(max = 288.dp).fillMaxWidth().height(192.dp),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            val action = stringResource(kind.loadActionRes ?: R.string.media_prepare_download)
             Text(
-                text = stringResource(kind.loadActionRes ?: R.string.media_prepare_download),
+                text = if (sizeBytes != null && sizeBytes > 0) {
+                    stringResource(R.string.media_gate_with_size, action, formatBytes(sizeBytes))
+                } else {
+                    action
+                },
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -321,10 +423,10 @@ private fun GeneratedMediaSkeleton() {
  * Codec failures surface the web's unavailable line with a playback reason.
  */
 @Composable
-private fun GeneratedVideoPlayer(file: File, block: GeneratedImageBlock, label: String) {
+internal fun GeneratedVideoPlayer(uri: Uri, block: GeneratedImageBlock, label: String) {
     var playbackFailed by remember(block.id) { mutableStateOf(false) }
     val videoView = remember { mutableStateOf<VideoView?>(null) }
-    DisposableEffect(file) {
+    DisposableEffect(uri) {
         onDispose { videoView.value?.stopPlayback() }
     }
     if (playbackFailed) {
@@ -343,7 +445,7 @@ private fun GeneratedVideoPlayer(file: File, block: GeneratedImageBlock, label: 
             factory = { context ->
                 VideoView(context).apply {
                     setBackgroundColor(android.graphics.Color.BLACK)
-                    setVideoURI(Uri.fromFile(file))
+                    setVideoURI(uri)
                     val controller = MediaController(context)
                     controller.setMediaPlayer(this)
                     setMediaController(controller)
@@ -371,15 +473,15 @@ private fun GeneratedVideoPlayer(file: File, block: GeneratedImageBlock, label: 
  * none either. Disposing the card releases the player.
  */
 @Composable
-internal fun GeneratedAudioPlayer(file: File, label: String) {
-    val session = remember(file) { GeneratedAudioSession(MediaPlayerAudioPlayer()) }
+internal fun GeneratedAudioPlayer(dataSource: String, label: String) {
+    val session = remember(dataSource) { GeneratedAudioSession(MediaPlayerAudioPlayer()) }
     val prepared by session.prepared.collectAsState()
     val playing by session.playing.collectAsState()
     val durationMs by session.durationMs.collectAsState()
     val positionMs by session.positionMs.collectAsState()
     val playbackFailed by session.failed.collectAsState()
-    var dragging by remember(file) { mutableStateOf(false) }
-    var dragFraction by remember(file) { mutableFloatStateOf(0f) }
+    var dragging by remember(dataSource) { mutableStateOf(false) }
+    var dragFraction by remember(dataSource) { mutableFloatStateOf(0f) }
 
     if (playbackFailed) {
         GeneratedMediaErrorLine(label, stringResource(R.string.media_playback_failed))
@@ -390,7 +492,7 @@ internal fun GeneratedAudioPlayer(file: File, label: String) {
         onDispose { session.release() }
     }
     LaunchedEffect(session) {
-        session.prepare(file.absolutePath)
+        session.prepare(dataSource)
     }
     LaunchedEffect(playing) {
         while (playing) {

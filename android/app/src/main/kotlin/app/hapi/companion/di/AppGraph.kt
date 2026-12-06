@@ -204,6 +204,19 @@ class AppGraph(context: Context) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * Bare client for HAPI file-gateway downloads (`generated-image.gateway.url`).
+     * The URL is itself the credential; this client deliberately has no auth
+     * interceptor so the hub JWT is never sent to the gateway host. Generous
+     * read timeout: files go up to 2 GiB over mobile links.
+     */
+    val gatewayHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(false)
+        .build()
+
     /** Builds the pairing probe for a candidate hub URL (normalized upstream). */
     val pairingClientFactory: PairingClientFactory = PairingClientFactory { hubUrl ->
         val api = HapiApi(hubUrl = hubUrl, client = pairingHttpClient)

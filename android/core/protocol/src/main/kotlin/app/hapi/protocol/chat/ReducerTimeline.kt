@@ -995,6 +995,7 @@ fun reduceTimeline(
                                 mimeType = c.mimeType,
                                 source = c.source,
                                 meta = msg.meta,
+                                gateway = c.gateway,
                             )
                         )
                     }

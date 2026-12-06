@@ -40,6 +40,17 @@ data class ChatMedia(
     val generatedImageUrl: (imageId: String) -> String?,
     val fetchGeneratedMedia: (suspend (url: String, imageId: String, fileName: String) -> File)? = null,
     /**
+     * Downloads a file the agent pushed to the HAPI file gateway
+     * (`block.gateway`), reporting progress. Uses a plain client: the hub
+     * JWT never goes to the gateway. Null falls back to [fetchGeneratedMedia].
+     */
+    val fetchGatewayMedia: (suspend (
+        ref: app.hapi.protocol.chat.GatewayMediaRef,
+        imageId: String,
+        fileName: String,
+        onProgress: (app.hapi.companion.feature.chat.blocks.DownloadProgress) -> Unit,
+    ) -> File)? = null,
+    /**
      * Coil loader whose only extra component is the session-file fetcher
      * (`SessionImageRequest` → `GET /api/sessions/:id/file`): markdown images
      * pointing at workspace files load through it, so decoding / sizing /

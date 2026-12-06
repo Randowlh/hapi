@@ -50,6 +50,7 @@ import app.hapi.companion.feature.chat.ChatMedia
 import app.hapi.companion.feature.chat.ChatHost
 import app.hapi.companion.feature.chat.ChatViewModel
 import app.hapi.companion.feature.chat.attachments.AttachmentPreparer
+import app.hapi.companion.feature.chat.blocks.downloadGatewayFile
 import app.hapi.companion.feature.chat.blocks.fetchGeneratedMediaFile
 import app.hapi.companion.feature.chat.composer.DictationController
 import app.hapi.companion.feature.chat.composer.HapiDictationApi
@@ -574,6 +575,13 @@ fun HapiNavigation() {
                     // session detail is in scope.
                     sessionFileImageLoader = hubGraph.sessionFileImageLoader,
                     sessionId = sessionId,
+                    // Files the agent pushed to the file gateway: straight
+                    // from the gateway with progress, never via the hub.
+                    fetchGatewayMedia = { ref, imageId, fileName, onProgress ->
+                        downloadGatewayFile(
+                            graph.gatewayHttpClient, ref, appContext.cacheDir, imageId, fileName, onProgress,
+                        )
+                    },
                 )
             }
             // Images, PDFs, files and file links tapped in the transcript open
