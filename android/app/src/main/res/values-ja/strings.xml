@@ -1132,4 +1132,11 @@
     <!-- Session list: quick machine picker -->
     <string name="sessions_machine_picker_expand">すべてのマシンを表示</string>
     <string name="sessions_machine_picker_collapse">マシン一覧を閉じる</string>
+    <!-- Live agent status (status bar / Fluid Cloud) -->
+    <string name="live_status_channel">エージェントのライブ状態</string>
+    <string name="live_status_channel_description">エージェントの実行中の数を表示します（ステータスバーと流体雲）。</string>
+    <string name="live_status_chip_running">%1$d 実行中</string>
+    <string name="live_status_title_running">%1$d 件のエージェントが実行中</string>
+    <string name="settings_live_status">エージェントのライブ状態</string>
+    <string name="settings_live_status_description">エージェント実行中はステータスバー/流体雲に数を表示し、バックグラウンドでも更新します。すべて待機中になると消えます。</string>
 </resources>

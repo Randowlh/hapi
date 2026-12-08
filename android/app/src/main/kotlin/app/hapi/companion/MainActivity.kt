@@ -181,8 +181,11 @@ class MainActivity : AppCompatActivity() {
      */
     private fun maybeRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT < 33) return
-        if (!PushBinding.isAvailable(this)) return
         lifecycleScope.launch {
+            // Push needs it; so does the live agent status (status bar /
+            // 流体云), which works without Firebase.
+            val liveStatus = appGraph.themePrefs.settings.first().liveStatus
+            if (!PushBinding.isAvailable(this@MainActivity) && !liveStatus) return@launch
             appGraph.hubRegistry.state.first { it.hubs.isNotEmpty() }
             val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED

@@ -1132,4 +1132,11 @@
     <!-- Session list: quick machine picker -->
     <string name="sessions_machine_picker_expand">Show all machines</string>
     <string name="sessions_machine_picker_collapse">Collapse machines</string>
+    <!-- Live agent status (status bar / Fluid Cloud) -->
+    <string name="live_status_channel">Agent live status</string>
+    <string name="live_status_channel_description">Shows how many agents are running while they work (status bar and Fluid Cloud).</string>
+    <string name="live_status_chip_running">%1$d running</string>
+    <string name="live_status_title_running">%1$d agents running</string>
+    <string name="settings_live_status">Live agent status</string>
+    <string name="settings_live_status_description">While agents run, show their count in the status bar / Fluid Cloud and keep it updated in the background. Hides when all are idle.</string>
 </resources>

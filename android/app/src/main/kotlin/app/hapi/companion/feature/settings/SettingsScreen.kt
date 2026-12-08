@@ -93,6 +93,7 @@ fun SettingsGeneralScreen(
         onSetTextScale = viewModel::setTextScale,
         onSetUiScale = viewModel::setUiScale,
         onSetTwoPane = viewModel::setTwoPane,
+        onSetLiveStatus = viewModel::setLiveStatus,
         onSetLanguage = viewModel::setLanguage,
         onRetryHubInfo = viewModel::retryHubInfo,
         cursorRetry = cursorRetry,
@@ -128,6 +129,7 @@ internal fun SettingsGeneralContent(
     onSetTextScale: (Float) -> Unit = {},
     onSetUiScale: (Float) -> Unit = {},
     onSetTwoPane: (Boolean) -> Unit = {},
+    onSetLiveStatus: (Boolean) -> Unit = {},
     onSetLanguage: (AppLanguage) -> Unit,
     onRetryHubInfo: () -> Unit,
     cursorRetry: CursorRetrySetting = CursorRetrySetting(),
@@ -238,6 +240,14 @@ internal fun SettingsGeneralContent(
                     checked = theme.twoPane,
                     enabled = true,
                     onCheckedChange = onSetTwoPane,
+                )
+                SettingsDivider()
+                SwitchRow(
+                    label = stringResource(R.string.settings_live_status),
+                    description = stringResource(R.string.settings_live_status_description),
+                    checked = theme.liveStatus,
+                    enabled = true,
+                    onCheckedChange = onSetLiveStatus,
                 )
                 if (theme.textScale != 1f || theme.uiScale != 1f) {
                     SettingsDivider()

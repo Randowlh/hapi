@@ -48,6 +48,8 @@ data class ThemeSettings(
     val uiScale: Float = 1f,
     /** Session list + chat side by side when the window is wide (unfolded foldables, tablets). */
     val twoPane: Boolean = true,
+    /** Agent status in the status bar / ColorOS 流体云 while agents run. */
+    val liveStatus: Boolean = true,
 )
 
 /**
@@ -87,6 +89,7 @@ class ThemePrefs(private val dataStore: DataStore<Preferences>) {
                 textScale = DisplayScale.snap(prefs[TEXT_SCALE_KEY], DisplayScale.TEXT_STEPS),
                 uiScale = DisplayScale.snap(prefs[UI_SCALE_KEY], DisplayScale.UI_STEPS),
                 twoPane = prefs[TWO_PANE_KEY] ?: true,
+                liveStatus = prefs[LIVE_STATUS_KEY] ?: true,
             )
         }
         .distinctUntilChanged()
@@ -115,6 +118,10 @@ class ThemePrefs(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[TWO_PANE_KEY] = enabled }
     }
 
+    suspend fun setLiveStatus(enabled: Boolean) {
+        dataStore.edit { it[LIVE_STATUS_KEY] = enabled }
+    }
+
     companion object {
         val MODE_KEY: Preferences.Key<String> = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("theme_dynamic_color")
@@ -122,5 +129,6 @@ class ThemePrefs(private val dataStore: DataStore<Preferences>) {
         val TEXT_SCALE_KEY: Preferences.Key<Float> = floatPreferencesKey("display_text_scale")
         val UI_SCALE_KEY: Preferences.Key<Float> = floatPreferencesKey("display_ui_scale")
         val TWO_PANE_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("display_two_pane")
+        val LIVE_STATUS_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("live_agent_status")
     }
 }

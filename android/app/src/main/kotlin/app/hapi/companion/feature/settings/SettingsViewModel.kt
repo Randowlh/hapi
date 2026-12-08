@@ -242,6 +242,10 @@ class SettingsViewModel(
         scope.launch { themePrefs.setTwoPane(enabled) }
     }
 
+    fun setLiveStatus(enabled: Boolean) {
+        scope.launch { themePrefs.setLiveStatus(enabled) }
+    }
+
     fun setLanguage(language: AppLanguage) {
         scope.launch { languagePrefs.setLanguage(language) }
     }

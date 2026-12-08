@@ -1132,4 +1132,11 @@
     <!-- Session list: quick machine picker -->
     <string name="sessions_machine_picker_expand">展开全部机器</string>
     <string name="sessions_machine_picker_collapse">收起机器</string>
+    <!-- Live agent status (status bar / Fluid Cloud) -->
+    <string name="live_status_channel">Agent 实时状态</string>
+    <string name="live_status_channel_description">Agent 工作时显示运行数量（状态栏和流体云）。</string>
+    <string name="live_status_chip_running">%1$d 运行中</string>
+    <string name="live_status_title_running">%1$d 个 Agent 运行中</string>
+    <string name="settings_live_status">Agent 实时状态</string>
+    <string name="settings_live_status_description">有 Agent 在运行时，在状态栏/流体云显示运行数量，并在后台保持更新；全部空闲后自动收起。</string>
 </resources>

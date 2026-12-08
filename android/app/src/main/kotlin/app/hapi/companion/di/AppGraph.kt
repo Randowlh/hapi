@@ -328,6 +328,16 @@ class AppGraph(context: Context) {
     /** Per-active-hub graph; null while unpaired. Recreated on hub switch. */
     val activeHubGraph: StateFlow<HubGraph?> = mutableActiveHubGraph.asStateFlow()
 
+    /** Live agent status (status bar / ColorOS 流体云) while agents run. */
+    val liveStatus: app.hapi.companion.live.LiveStatusController by lazy {
+        app.hapi.companion.live.LiveStatusController(
+            context = appContext,
+            scope = scope,
+            activeHubGraph = activeHubGraph,
+            enabled = themePrefs.settings.map { it.liveStatus }.distinctUntilChanged(),
+        )
+    }
+
     private val mutableReady = MutableStateFlow(false)
 
     /** False until the persisted hub roster is loaded (gate the first frame). */
@@ -406,6 +416,7 @@ class AppGraph(context: Context) {
     fun setForeground(foreground: Boolean) {
         isForeground = foreground
         mutableActiveHubGraph.value?.setLifecycleForeground(foreground)
+        liveStatus.setAppForeground(foreground)
     }
 
     private companion object {

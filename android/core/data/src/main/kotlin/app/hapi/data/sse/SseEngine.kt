@@ -145,6 +145,28 @@ class SseEngine(
     private val foreground = MutableStateFlow(true)
     private val networkRoute = MutableStateFlow<NetworkRoute?>(null)
 
+    /**
+     * Set while the app runs its "live status" foreground service: the UI is
+     * hidden (visibility stays `hidden`, so pushes still arrive) but the
+     * connection must stay live — retries, reconnects and the stale-socket
+     * watchdog behave as if visible.
+     */
+    private val keepAlive = MutableStateFlow(false)
+
+    /** Foreground, or kept alive by the live-status service: connection work may proceed. */
+    private val connectionActive = combine(foreground, keepAlive) { visible, alive -> visible || alive }
+
+    private val isConnectionActive: Boolean get() = foreground.value || keepAlive.value
+
+    /** See [keepAlive]. Turning it on wakes any connection parked for foreground. */
+    fun setKeepAlive(enabled: Boolean) {
+        synchronized(lock) {
+            if (keepAlive.value == enabled) return
+            keepAlive.value = enabled
+            subscriptions.values.forEach { publishState(it, it.phase) }
+        }
+    }
+
     private class Subscription {
         /**
          * Zero replay, zero buffer: `emit` resumes only once every collector
@@ -271,7 +293,7 @@ class SseEngine(
 
     private fun publishState(sub: Subscription, phase: ConnectionState.Phase) = synchronized(lock) {
         sub.phase = phase
-        val visiblePhase = if (!foreground.value && phase != ConnectionState.Phase.Idle) ConnectionState.Phase.Suspended else phase
+        val visiblePhase = if (!isConnectionActive && phase != ConnectionState.Phase.Idle) ConnectionState.Phase.Suspended else phase
         val start = when (visiblePhase) {
             ConnectionState.Phase.Backoff -> sub.state.value.outageStartedAtMs ?: nowMs()
             ConnectionState.Phase.Connecting -> sub.state.value.outageStartedAtMs
@@ -308,7 +330,7 @@ class SseEngine(
             // If the app backgrounded while token refresh was in flight, defer
             // opening a new socket until foreground returns so we never connect
             // with stale hidden visibility or burn background connects.
-            if (!foreground.value) {
+            if (!isConnectionActive) {
                 publishState(sub, ConnectionState.Phase.Backoff)
                 awaitForeground()
                 continue
@@ -351,7 +373,7 @@ class SseEngine(
      * no attempt, exactly like the web reference's hidden-tab deferral.
      */
     private suspend fun backoffThenAwaitForeground(attempt: Int): Int {
-        if (!foreground.value) {
+        if (!isConnectionActive) {
             awaitForeground()
             return attempt
         }
@@ -362,7 +384,7 @@ class SseEngine(
     }
 
     private suspend fun awaitForeground() {
-        combine(foreground, networkRoute) { visible, route -> visible && (route == null || route.networkId != null) }.first { it }
+        combine(connectionActive, networkRoute) { active, route -> active && (route == null || route.networkId != null) }.first { it }
     }
 
     private class AttemptState(val attemptBaseUrl: String) {
@@ -472,7 +494,7 @@ class SseEngine(
         }
         while (true) {
             delay(ReconnectPolicy.WATCHDOG_TICK_MS)
-            if (!foreground.value) {
+            if (!isConnectionActive) {
                 continue
             }
             if (nowMs() - state.lastActivityAtMs >= ReconnectPolicy.STALE_MS) {

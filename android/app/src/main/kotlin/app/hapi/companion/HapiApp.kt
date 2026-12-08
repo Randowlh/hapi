@@ -36,6 +36,8 @@ class HapiApp : Application(), Configuration.Provider {
         appGraph = AppGraph(this)
         appGraph.start()
         NotificationChannels.ensureCreated(this)
+        // Live agent status: subscribes to the active hub's session list.
+        appGraph.liveStatus
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 appGraph.setForeground(true)
