@@ -83,6 +83,10 @@ class HubGraph(
     /** Child of nothing on purpose: cancelled explicitly in [close]. */
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Serial lane for foreground/background transitions (see [setLifecycleForeground]). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val lifecycleLane = Dispatchers.IO.limitedParallelism(1)
+
     private val normalizedPrimaryUrl: String = HubUrls.normalize(hubUrl) ?: hubUrl.trimEnd('/')
 
     /**
@@ -297,20 +301,30 @@ class HubGraph(
             }
         }
         mutableLifecycleForeground.value = foreground
-        if (shouldEvict) {
-            // After >30s in background/Doze, mobile NATs may have silently
-            // dropped idle TCP mappings; evict before waking SSE/REST.
-            evictAllConnectionPools()
+        // Called on the main thread (ProcessLifecycleOwner). Evicting pooled
+        // TLS connections closes their sockets, which writes close_notify —
+        // network I/O that crashed the app with NetworkOnMainThreadException
+        // on every return after >30 s in the background. Run the whole
+        // transition on one serial background lane instead: eviction still
+        // precedes the SSE/REST wake-up, and quick back/fore flips apply in
+        // the order they happened.
+        scope.launch(lifecycleLane) {
+            if (shouldEvict) {
+                // After >30s in background/Doze, mobile NATs may have silently
+                // dropped idle TCP mappings; evict before waking SSE/REST.
+                runCatching { evictAllConnectionPools() }
+            }
+            endpointRouter.setForeground(foreground)
+            sseEngine.setLifecycleForeground(foreground)
+            visibilityReporter.setForeground(foreground)
+            lastSeenStore.setForeground(foreground)
+            if (!foreground) {
+                scope.launch { messageWindows.flush() }
+            }
+            if (foreground) configureReadState()
         }
-        endpointRouter.setForeground(foreground)
-        sseEngine.setLifecycleForeground(foreground)
-        visibilityReporter.setForeground(foreground)
-        lastSeenStore.setForeground(foreground)
-        if (!foreground) {
-            scope.launch { messageWindows.flush() }
-        }
-        if (foreground) configureReadState()
     }
+
 
     /**
      * Loads `/api/sessions/:id/generated-images/:imageId` (and any other hub
