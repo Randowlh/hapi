@@ -335,6 +335,31 @@ class SessionListViewModelTest {
     }
 
     @Test
+    fun `a leader unfolds members on other machines while a machine filter is on`() = runTest {
+        val (viewModel, sessions) = buildViewModel()
+        fun member(id: String, machine: String) = summary(id, machineId = machine).let {
+            it.copy(metadata = it.metadata!!.copy(groupLeaderId = "lead"))
+        }
+        sessions.set(summary("lead", machineId = "m1"), member("kid", "m2"), summary("solo", machineId = "m2"))
+        viewModel.uiState.first { it.rows.size == 2 }
+        viewModel.setMachineFilter("m1")
+        val filtered = viewModel.uiState.first { it.activeMachineFilter == "m1" }
+        val leader = filtered.rows.single()
+        assertEquals("lead", leader.id)
+        assertEquals(1, leader.groupSize)
+        // The member is hidden by the filter yet still unfolds, labelled with its machine.
+        assertEquals(listOf("kid"), leader.members.map { it.id })
+        assertEquals("m2", leader.members.single().machine?.id)
+        assertEquals(0, leader.matchedMembers)
+
+        // A search keeps the whole group expandable; hits are counted apart.
+        viewModel.setSearchQuery("lead")
+        val searching = viewModel.uiState.first { it.isSearching }
+        assertEquals(listOf("kid"), searching.rows.single().members.map { it.id })
+        assertEquals(0, searching.rows.single().matchedMembers)
+    }
+
+    @Test
     fun `reset clears machine and date filters while preserving search`() = runTest {
         val (viewModel, sessions) = buildViewModel()
         sessions.set(

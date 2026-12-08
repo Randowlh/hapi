@@ -53,6 +53,15 @@ class SessionGroupsTest {
     }
 
     @Test
+    fun `nested members cover the whole group with the same leader rules`() {
+        val nestedLeader = s("N", "L")
+        val nestedMember = s("n1", "N")
+        val pinnedMember = s("p", "L", globalPinned = true)
+        val groups = SessionGroups.nestedMembers(listOf(m1, lead, nestedLeader, nestedMember, pinnedMember, m2))
+        assertEquals(mapOf("L" to listOf("m1", "N", "m2")), groups.mapValues { (_, v) -> v.map { it.id } })
+    }
+
+    @Test
     fun `fold overrides flip per leader`() {
         val folds = emptyList<String>().toggled("L", currentlyOpen = false)
         assertEquals(listOf("o:L"), folds)

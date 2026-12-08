@@ -45,6 +45,22 @@ object SessionGroups {
         return Layout(topLevel + containers, members)
     }
 
+    /**
+     * Each leader's whole group as the list nests it (same leader rules as
+     * [layout]), in [known] order. Lets a visible leader unfold members that
+     * the machine / status / date filters hide — spawned agents often run on
+     * another machine than their leader.
+     */
+    fun nestedMembers(known: List<SessionSummary>): Map<String, List<SessionSummary>> {
+        val knownById = known.associateBy { it.id }
+        val out = LinkedHashMap<String, MutableList<SessionSummary>>()
+        for (session in known) {
+            val leader = resolveLeader(session, knownById) ?: continue
+            out.getOrPut(leader.id) { mutableListOf() } += session
+        }
+        return out
+    }
+
     /** Every member of every leader, whatever the list currently shows. */
     fun allMembers(sessions: List<SessionSummary>): Map<String, List<SessionSummary>> =
         sessions.filter { val leader = it.metadata?.groupLeaderId; leader != null && leader != it.id }

@@ -58,10 +58,12 @@ data class SessionRowUi(
     val flavor: String?,
     val unread: Boolean,
     val machine: MachineFilterUi? = null,
-    /** Sessions this one spawned (group leader), nested under it in the list. */
+    /** Sessions this one spawned (group leader), nested under it in the list — the whole group, whatever the filters. */
     val members: List<SessionRowUi> = emptyList(),
-    /** All members of this leader's group, including ones filtered out of [members]. */
+    /** All members of this leader's group (hub count, web parity). */
     val groupSize: Int = 0,
+    /** Members that pass the current filters and search; a search opens only groups with hits. */
+    val matchedMembers: Int = 0,
 ) {
     val id: String get() = summary.id
 
@@ -867,8 +869,17 @@ class SessionListViewModel(
         // a member keeps its leader even when the leader is filtered out.
         val groupLayout = SessionGroups.layout(known = prepared, visible = searched)
         val allMembers = SessionGroups.allMembers(prepared)
+        // A group always unfolds to all its members, even ones the machine /
+        // status / date filters or the search hide: spawned agents often run
+        // on another machine than their leader, and a "1 spawned" line that
+        // cannot be opened is useless. Search hits still decide whether a
+        // group opens on its own while searching.
+        val wholeGroups = SessionGroups.nestedMembers(prepared)
 
-        fun rowFor(summary: SessionSummary): SessionRowUi {
+        fun rowFor(summary: SessionSummary, leader: SessionSummary? = null): SessionRowUi {
+            val machineId = summary.metadata?.machineId ?: UNKNOWN_MACHINE_ID
+            // A member working on another machine than its leader says where.
+            val elsewhere = leader != null && machineId != (leader.metadata?.machineId ?: UNKNOWN_MACHINE_ID)
             val title = sessionTitle(summary)
             val summaryText = summary.metadata?.summary?.text?.takeIf { it.isNotBlank() }
             return SessionRowUi(
@@ -881,15 +892,17 @@ class SessionListViewModel(
                 }.takeIf { it.isNotEmpty() }?.joinToString(" · "),
                 flavor = summary.metadata?.flavor,
                 unread = LastSeenStore.isUnread(summary, lastSeen),
-                machine = if (showMachine) filters.find { it.id == (summary.metadata?.machineId ?: UNKNOWN_MACHINE_ID) } else null,
+                machine = if (showMachine || elsewhere) filters.find { it.id == machineId } else null,
             )
         }
 
         val rows = groupLayout.topLevel.map { summary ->
             val row = rowFor(summary)
-            val members = groupLayout.membersByLeader[summary.id].orEmpty().map(::rowFor)
+            val matched = groupLayout.membersByLeader[summary.id].orEmpty()
+            val members = (wholeGroups[summary.id] ?: matched).map { rowFor(it, leader = summary) }
             val groupSize = allMembers[summary.id]?.size ?: 0
-            if (members.isEmpty() && groupSize == 0) row else row.copy(members = members, groupSize = groupSize)
+            if (members.isEmpty() && groupSize == 0) row
+            else row.copy(members = members, groupSize = groupSize, matchedMembers = matched.size)
         }
 
         return SessionListUiState(

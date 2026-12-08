@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -430,11 +431,11 @@ private fun SessionRows(
     onToggleGroup: (leaderId: String, currentlyOpen: Boolean) -> Unit = { _, _ -> },
 ) {
     val selectedId = LocalSelectedSessionId.current
-    /** Web default: folded, unless searching or the open session is a member. */
+    /** Web default: folded, unless a search hits a member or the open session is a member. */
     fun isGroupOpen(row: SessionRowUi): Boolean = when {
         "o:${row.id}" in groupFolds -> true
         "c:${row.id}" in groupFolds -> false
-        else -> groupsOpenByDefault || row.members.any { it.id == selectedId }
+        else -> (groupsOpenByDefault && row.matchedMembers > 0) || row.members.any { it.id == selectedId }
     }
     // Leave search results in their original relevance order. Switching back
     // restores the folded folders rather than hiding matches during a search.
@@ -631,7 +632,10 @@ private fun GroupSummaryLine(row: SessionRowUi, open: Boolean, onToggle: () -> U
                 else base.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle)
                     .semantics { stateDescription = state }
             }
-            .padding(start = 16.dp + ICON_SIZE + ICON_SPACING, end = 16.dp, top = 2.dp, bottom = 8.dp)
+            // A full-width, finger-sized target: the text alone is a 16 dp
+            // strip that is easy to miss and hit the leader row instead.
+            .heightIn(min = 40.dp)
+            .padding(start = 16.dp + ICON_SIZE + ICON_SPACING, end = 16.dp, top = 2.dp, bottom = 6.dp)
             .testTag("session-group-summary"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -648,7 +652,7 @@ private fun GroupSummaryLine(row: SessionRowUi, open: Boolean, onToggle: () -> U
                 painterResource(if (open) R.drawable.ic_sym_expand_more else R.drawable.ic_sym_chevron_right),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                modifier = Modifier.padding(start = 4.dp).size(20.dp),
             )
         }
     }
