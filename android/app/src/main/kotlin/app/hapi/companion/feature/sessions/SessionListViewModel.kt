@@ -58,8 +58,16 @@ data class SessionRowUi(
     val flavor: String?,
     val unread: Boolean,
     val machine: MachineFilterUi? = null,
+    /** Sessions this one spawned (group leader), nested under it in the list. */
+    val members: List<SessionRowUi> = emptyList(),
+    /** All members of this leader's group, including ones filtered out of [members]. */
+    val groupSize: Int = 0,
 ) {
     val id: String get() = summary.id
+
+    /** Members currently working (mid-turn, background task or job). */
+    val workingMembers: Int get() = members.count { SessionGroups.isWorking(it.summary) }
+    val unreadMembers: Int get() = members.count { it.unread }
     val presence: SessionPresence get() = SessionPresence.of(summary)
 
     /** Only a running job is shown; finished ones leave no trace on the row. */
@@ -854,10 +862,16 @@ class SessionListViewModel(
         // shares the machine, so repeating it per row is noise.
         val showMachine = filters.size >= 2 && activeFilter == null
 
-        val rows = searched.map { summary ->
+        // Spawned sessions nest under the session that spawned them (web
+        // `layoutSessionGroups`): resolve leaders over every known session so
+        // a member keeps its leader even when the leader is filtered out.
+        val groupLayout = SessionGroups.layout(known = prepared, visible = searched)
+        val allMembers = SessionGroups.allMembers(prepared)
+
+        fun rowFor(summary: SessionSummary): SessionRowUi {
             val title = sessionTitle(summary)
             val summaryText = summary.metadata?.summary?.text?.takeIf { it.isNotBlank() }
-            SessionRowUi(
+            return SessionRowUi(
                 summary = summary,
                 title = title,
                 subtitle = summaryText?.takeIf { it != title },
@@ -869,6 +883,13 @@ class SessionListViewModel(
                 unread = LastSeenStore.isUnread(summary, lastSeen),
                 machine = if (showMachine) filters.find { it.id == (summary.metadata?.machineId ?: UNKNOWN_MACHINE_ID) } else null,
             )
+        }
+
+        val rows = groupLayout.topLevel.map { summary ->
+            val row = rowFor(summary)
+            val members = groupLayout.membersByLeader[summary.id].orEmpty().map(::rowFor)
+            val groupSize = allMembers[summary.id]?.size ?: 0
+            if (members.isEmpty() && groupSize == 0) row else row.copy(members = members, groupSize = groupSize)
         }
 
         return SessionListUiState(

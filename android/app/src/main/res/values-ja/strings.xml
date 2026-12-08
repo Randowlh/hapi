@@ -1139,4 +1139,8 @@
     <string name="live_status_title_running">%1$d 件のエージェントが実行中</string>
     <string name="settings_live_status">エージェントのライブ状態</string>
     <string name="settings_live_status_description">エージェント実行中はステータスバー/流体雲に数を表示し、バックグラウンドでも更新します。すべて待機中になると消えます。</string>
+    <!-- Session list: spawned-session groups -->
+    <string name="sessions_group_members">子セッション %1$d</string>
+    <string name="sessions_group_working">%1$d 件実行中</string>
+    <string name="sessions_group_unread">%1$d 件未読</string>
 </resources>

@@ -166,6 +166,8 @@ fun SessionListScreen(
     val state by viewModel.uiState.collectAsState()
     // Compose restores saved state by position, not by rememberSaveable inputs.
     var closed by key(viewModel.hubKey) { rememberSaveable { mutableStateOf(arrayListOf<String>()) } }
+    // Explicit member-list folds per group leader ("o:<id>" open, "c:<id>" closed).
+    var groupFolds by key(viewModel.hubKey) { rememberSaveable { mutableStateOf(arrayListOf<String>()) } }
     val cursorGate by viewModel.cursorReopenGate.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -266,6 +268,10 @@ fun SessionListScreen(
                         grouped = state.grouped && !state.isSearching,
                         closed = closed,
                         onToggleFolder = { key -> closed = ArrayList(if (key in closed) closed - key else closed + key) },
+                        groupFolds = groupFolds,
+                        // Search shows members because they matched (web).
+                        groupsOpenByDefault = state.isSearching,
+                        onToggleGroup = { leaderId, open -> groupFolds = groupFolds.toggled(leaderId, open) },
                         onOpen = { sessionId ->
                             viewModel.onSessionOpened(sessionId)
                             onOpenSession(sessionId)
@@ -419,7 +425,17 @@ private fun SessionRows(
     onLongPress: (SessionRowUi) -> Unit,
     onSwipePin: (SessionRowUi) -> Unit = {},
     onSwipeEnd: (SessionRowUi) -> Unit = {},
+    groupFolds: List<String> = emptyList(),
+    groupsOpenByDefault: Boolean = false,
+    onToggleGroup: (leaderId: String, currentlyOpen: Boolean) -> Unit = { _, _ -> },
 ) {
+    val selectedId = LocalSelectedSessionId.current
+    /** Web default: folded, unless searching or the open session is a member. */
+    fun isGroupOpen(row: SessionRowUi): Boolean = when {
+        "o:${row.id}" in groupFolds -> true
+        "c:${row.id}" in groupFolds -> false
+        else -> groupsOpenByDefault || row.members.any { it.id == selectedId }
+    }
     // Leave search results in their original relevance order. Switching back
     // restores the folded folders rather than hiding matches during a search.
     val (pinned, remaining) = remember(rows, grouped) {
@@ -441,8 +457,24 @@ private fun SessionRows(
             item(key = "header-pinned") { SectionHeader(stringResource(R.string.sessions_section_pinned)) }
         }
         fun androidx.compose.foundation.lazy.LazyListScope.sessionRows(items: List<SessionRowUi>) {
-            items(items, key = { "session:${it.id}" }) { row ->
-                SwipeableSessionRow(row, onOpen, onLongPress, onSwipePin, onSwipeEnd)
+            items.forEach { row ->
+                item(key = "session:${row.id}") {
+                    SwipeableSessionRow(row, onOpen, onLongPress, onSwipePin, onSwipeEnd)
+                }
+                if (row.groupSize > 0) {
+                    val open = isGroupOpen(row)
+                    item(key = "group:${row.id}", contentType = "group-summary") {
+                        GroupSummaryLine(row, open = open) { onToggleGroup(row.id, open) }
+                    }
+                    if (open) {
+                        items(row.members, key = { "member:${row.id}:${it.id}" }) { member ->
+                            SwipeableSessionRow(
+                                member, onOpen, onLongPress, onSwipePin, onSwipeEnd,
+                                modifier = Modifier.padding(start = GROUP_MEMBER_INDENT),
+                            )
+                        }
+                    }
+                }
             }
         }
         sessionRows(pinned)
@@ -511,6 +543,7 @@ private fun SwipeableSessionRow(
     onLongPress: (SessionRowUi) -> Unit,
     onSwipePin: (SessionRowUi) -> Unit,
     onSwipeEnd: (SessionRowUi) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val currentRow by rememberUpdatedState(row)
     val state = rememberSwipeToDismissBoxState(
@@ -525,6 +558,7 @@ private fun SwipeableSessionRow(
     )
     SwipeToDismissBox(
         state = state,
+        modifier = modifier,
         backgroundContent = { SwipeBackground(row, state.dismissDirection) },
     ) {
         Surface(color = MaterialTheme.colorScheme.surface) {
@@ -566,6 +600,59 @@ private fun SwipeBackground(row: SessionRowUi, direction: SwipeToDismissBoxValue
 
 private val ICON_SIZE = 30.dp
 private val ICON_SPACING = 12.dp
+
+/** Members sit one step in from their leader, under its title column. */
+private val GROUP_MEMBER_INDENT = 28.dp
+
+/** Flip one leader's member-list fold in the saved override list. */
+internal fun List<String>.toggled(leaderId: String, currentlyOpen: Boolean): ArrayList<String> =
+    ArrayList(filterNot { it == "o:$leaderId" || it == "c:$leaderId" } + (if (currentlyOpen) "c:$leaderId" else "o:$leaderId"))
+
+/**
+ * A group leader's second line (web `GroupSummaryLine`): how many sessions it
+ * spawned and how many are working / unread; taps fold the member list.
+ * Waiting counts are left out on purpose (agents leave many that need no
+ * answer). Not a toggle when every member is filtered out.
+ */
+@Composable
+private fun GroupSummaryLine(row: SessionRowUi, open: Boolean, onToggle: () -> Unit) {
+    val parts = buildList {
+        add(stringResource(R.string.sessions_group_members, row.groupSize))
+        row.workingMembers.takeIf { it > 0 }?.let { add(stringResource(R.string.sessions_group_working, it)) }
+        row.unreadMembers.takeIf { it > 0 }?.let { add(stringResource(R.string.sessions_group_unread, it)) }
+    }
+    val toggleable = row.members.isNotEmpty()
+    val state = stringResource(if (open) R.string.sessions_folder_expanded else R.string.sessions_folder_collapsed)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { base ->
+                if (!toggleable) base
+                else base.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle)
+                    .semantics { stateDescription = state }
+            }
+            .padding(start = 16.dp + ICON_SIZE + ICON_SPACING, end = 16.dp, top = 2.dp, bottom = 8.dp)
+            .testTag("session-group-summary"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = parts.joinToString(" · "),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (toggleable) {
+            Icon(
+                painterResource(if (open) R.drawable.ic_sym_expand_more else R.drawable.ic_sym_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp).size(16.dp),
+            )
+        }
+    }
+}
 private val PRESENCE_GREEN = Color(0xFF34C759)
 
 /** Tailwind blue-400, web's background-work colour in both themes. */

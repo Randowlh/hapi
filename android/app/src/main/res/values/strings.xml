@@ -1139,4 +1139,8 @@
     <string name="live_status_title_running">%1$d agents running</string>
     <string name="settings_live_status">Live agent status</string>
     <string name="settings_live_status_description">While agents run, show their count in the status bar / Fluid Cloud and keep it updated in the background. Hides when all are idle.</string>
+    <!-- Session list: spawned-session groups -->
+    <string name="sessions_group_members">%1$d spawned</string>
+    <string name="sessions_group_working">%1$d working</string>
+    <string name="sessions_group_unread">%1$d unread</string>
 </resources>

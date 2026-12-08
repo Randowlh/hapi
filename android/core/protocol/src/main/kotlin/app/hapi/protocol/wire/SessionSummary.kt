@@ -61,6 +61,11 @@ data class SessionSummaryMetadata(
     val lifecycleState: String? = null,
     val hapiMcpUrl: String? = null,
     val lastModelError: ModelError? = null,
+    /**
+     * Session group leader (hub-written for sessions spawned by another
+     * session via `spawn_peer`): the list nests this session under it.
+     */
+    val groupLeaderId: String? = null,
 )
 
 @Serializable
