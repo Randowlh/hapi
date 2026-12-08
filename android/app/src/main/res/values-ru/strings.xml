@@ -1143,4 +1143,7 @@
     <string name="chat_attachment_uploading_progress">Загрузка %1$d%% · %2$s / %3$s</string>
     <string name="chat_attachment_transfer_progress">На компьютер %1$d%%</string>
     <string name="chat_attachment_too_large">Файл слишком большой</string>
+    <!-- Session list: quick machine picker -->
+    <string name="sessions_machine_picker_expand">Показать все машины</string>
+    <string name="sessions_machine_picker_collapse">Свернуть машины</string>
 </resources>

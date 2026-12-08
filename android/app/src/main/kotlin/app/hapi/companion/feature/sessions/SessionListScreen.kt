@@ -237,6 +237,11 @@ fun SessionListScreen(
             if (state.isOffline) {
                 OfflineNotice(lastRefreshedAt = state.lastRefreshedAt, onRetry = viewModel::refresh)
             }
+            MachineQuickPicker(
+                filters = state.machineFilters,
+                active = state.activeMachineFilter,
+                onSelect = viewModel::setMachineFilter,
+            )
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
