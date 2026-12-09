@@ -15,14 +15,12 @@
          never run foreground work (expedited is API 31+ JobScheduler only,
          see NotificationActionReceiver), so strip it from the merged
          manifest — Play flags FGS permissions for declaration review. -->
-    <!-- Live agent status (ColorOS 流体云 / Android Live Updates): a
+    <!-- Live agent status (an ongoing notification in the shade): a
          dataSync foreground service keeps the hub connection alive only
          while agents are running, so the status keeps updating in the
-         background. POST_PROMOTED_NOTIFICATIONS lets Android 16+ show it as
-         a promoted "Live Update" chip. -->
+         background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- Chat file cards: "Open" on an .apk hands it to the system package
          installer via ACTION_VIEW. Since Android 8 the installer silently

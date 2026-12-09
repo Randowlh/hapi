@@ -3,8 +3,7 @@ package app.hapi.companion.live
 import app.hapi.protocol.wire.SessionSummary
 
 /**
- * What the live-status notification (ColorOS 流体云 / Android "Live Updates"
- * chip) shows. Built purely from the hub's session list so it is JVM-testable.
+ * What the live-status notification shows. Built purely from the hub's session list so it is JVM-testable.
  *
  * - **running**: sessions whose agent is mid-turn (`thinking`) or doing
  *   background work (attached job / background tasks).

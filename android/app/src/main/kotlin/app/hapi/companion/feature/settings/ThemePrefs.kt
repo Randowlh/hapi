@@ -48,7 +48,7 @@ data class ThemeSettings(
     val uiScale: Float = 1f,
     /** Session list + chat side by side when the window is wide (unfolded foldables, tablets). */
     val twoPane: Boolean = true,
-    /** Agent status in the status bar / ColorOS 流体云 while agents run. */
+    /** Agent status in an ongoing notification while agents run. */
     val liveStatus: Boolean = true,
 )
 

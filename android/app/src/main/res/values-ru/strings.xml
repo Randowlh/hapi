@@ -1146,13 +1146,12 @@
     <!-- Session list: quick machine picker -->
     <string name="sessions_machine_picker_expand">Показать все машины</string>
     <string name="sessions_machine_picker_collapse">Свернуть машины</string>
-    <!-- Live agent status (status bar / Fluid Cloud) -->
+    <!-- Live agent status (ongoing notification) -->
     <string name="live_status_channel">Статус агентов</string>
-    <string name="live_status_channel_description">Показывает, сколько агентов работает (строка состояния и Fluid Cloud).</string>
-    <string name="live_status_chip_running">%1$d работают</string>
+    <string name="live_status_channel_description">Показывает, сколько агентов работает (панель уведомлений).</string>
     <string name="live_status_title_running">Агентов работает: %1$d</string>
     <string name="settings_live_status">Статус агентов в реальном времени</string>
-    <string name="settings_live_status_description">Пока агенты работают, показывать их число в строке состояния / Fluid Cloud и обновлять в фоне. Скрывается, когда все простаивают.</string>
+    <string name="settings_live_status_description">Пока агенты работают, показывать их число в уведомлении и обновлять в фоне. Скрывается, когда все простаивают.</string>
     <!-- Session list: spawned-session groups -->
     <string name="sessions_group_members">Дочерних: %1$d</string>
     <string name="sessions_group_working">Работают: %1$d</string>

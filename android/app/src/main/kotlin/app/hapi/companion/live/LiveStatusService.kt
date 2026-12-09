@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -21,22 +20,17 @@ import app.hapi.companion.R
 import app.hapi.companion.fcm.PushNotifications
 
 /**
- * The live agent-status notification. On Android 16+ it is requested as a
- * *promoted ongoing* notification ("Live Updates"), which ColorOS 16+ shows in
- * 流体云 (the pill around the camera) with [chipText] as the short text; on
- * older systems it is a normal ongoing notification.
+ * The live agent-status notification: a plain ongoing notification in the
+ * notification shade. It is deliberately not a promoted "Live Update", so
+ * ColorOS does not lift it into 流体云 (the pill around the camera).
  */
 object LiveStatusNotification {
     const val CHANNEL_ID = "agent_live_status"
     const val NOTIFICATION_ID = 0x4A51
 
-    /** `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` (API 36). */
-    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
-
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        // Promoted notifications must not use a MIN-importance channel.
         val channel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.live_status_channel),
@@ -49,10 +43,6 @@ object LiveStatusNotification {
         }
         manager.createNotificationChannel(channel)
     }
-
-    /** Pill text: the running count, as chosen by the user. */
-    fun chipText(context: Context, status: AgentStatus): String =
-        context.getString(R.string.live_status_chip_running, status.running)
 
     fun title(context: Context, status: AgentStatus): String =
         context.getString(R.string.live_status_title_running, status.running)
@@ -87,13 +77,9 @@ object LiveStatusNotification {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setColorized(false)
-        if (Build.VERSION.SDK_INT >= 36) {
-            builder.setShortCriticalText(chipText(context, status))
-            builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
-        }
         return builder.build()
     }
 

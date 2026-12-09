@@ -328,7 +328,7 @@ class AppGraph(context: Context) {
     /** Per-active-hub graph; null while unpaired. Recreated on hub switch. */
     val activeHubGraph: StateFlow<HubGraph?> = mutableActiveHubGraph.asStateFlow()
 
-    /** Live agent status (status bar / ColorOS 流体云) while agents run. */
+    /** Live agent status (ongoing notification) while agents run. */
     val liveStatus: app.hapi.companion.live.LiveStatusController by lazy {
         app.hapi.companion.live.LiveStatusController(
             context = appContext,
