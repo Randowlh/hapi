@@ -1142,4 +1142,5 @@
     <string name="sessions_group_members">%1$d spawned</string>
     <string name="sessions_group_working">%1$d working</string>
     <string name="sessions_group_unread">%1$d unread</string>
+    <string name="sessions_folder_new_session">New session in %1$s</string>
 </resources>

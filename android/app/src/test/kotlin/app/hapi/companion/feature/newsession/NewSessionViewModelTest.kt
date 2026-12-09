@@ -726,13 +726,40 @@ class NewSessionViewModelTest {
         prefs: FakePrefs,
         initialMachineId: String? = null,
         scope: CoroutineScope = newVmScope(),
+        initialDirectory: String? = null,
     ): NewSessionViewModel = NewSessionViewModel(
         gateway = gateway,
         machineStore = machines,
         prefs = prefs,
         scope = scope,
         initialMachineId = initialMachineId,
+        initialDirectory = initialDirectory,
     )
+
+    @Test
+    fun `a folder's plus opens the form on that machine in that folder`() = runTest {
+        val prefs = FakePrefs(draft = NewSessionForm(machineId = "m9", directory = "/drafted", agent = "codex"))
+        val vm = buildViewModel(
+            FakeGateway(), FakeMachineStore(listOf(machine("m1"), machine("m9"))), prefs,
+            initialMachineId = "m9", initialDirectory = "/work/project",
+        )
+        advanceUntilIdle()
+        assertEquals("m9", vm.uiState.value.form.machineId)
+        assertEquals("/work/project", vm.uiState.value.form.directory)
+        // The rest of a same-machine draft still restores.
+        assertEquals("codex", vm.uiState.value.form.agent)
+    }
+
+    @Test
+    fun `a folder on an offline machine does not leak onto the fallback machine`() = runTest {
+        val vm = buildViewModel(
+            FakeGateway(), FakeMachineStore(listOf(machine("m1"))), FakePrefs(),
+            initialMachineId = "gone", initialDirectory = "/work/project",
+        )
+        advanceUntilIdle()
+        assertEquals("m1", vm.uiState.value.form.machineId)
+        assertTrue(vm.uiState.value.form.directory != "/work/project")
+    }
 
     @Test
     fun `directory autocomplete debounces, lists parent once and reuses the cache`() = runTest {

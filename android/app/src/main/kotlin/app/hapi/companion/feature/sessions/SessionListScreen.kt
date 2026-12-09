@@ -44,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -161,6 +162,8 @@ fun SessionListScreen(
     modifier: Modifier = Modifier,
     /** Shows the "+" FAB (new-session form, B-M3d) when non-null. */
     onNewSession: (() -> Unit)? = null,
+    /** A project folder's "+" (web `onNewSessionInDirectory`): new session on that machine, in that folder. */
+    onNewSessionInFolder: ((machineId: String, directory: String) -> Unit)? = null,
     /** null ⇒ no export entry in the actions sheet (tests / previews). */
     sessionExport: SessionExportSupport? = null,
 ) {
@@ -269,6 +272,7 @@ fun SessionListScreen(
                         grouped = state.grouped && !state.isSearching,
                         closed = closed,
                         onToggleFolder = { key -> closed = ArrayList(if (key in closed) closed - key else closed + key) },
+                        onNewSessionInFolder = onNewSessionInFolder,
                         groupFolds = groupFolds,
                         // Search shows members because they matched (web).
                         groupsOpenByDefault = state.isSearching,
@@ -422,6 +426,7 @@ private fun SessionRows(
     grouped: Boolean = true,
     closed: List<String> = emptyList(),
     onToggleFolder: (String) -> Unit = {},
+    onNewSessionInFolder: ((machineId: String, directory: String) -> Unit)? = null,
     onOpen: (String) -> Unit,
     onLongPress: (SessionRowUi) -> Unit,
     onSwipePin: (SessionRowUi) -> Unit = {},
@@ -512,6 +517,21 @@ private fun SessionRows(
                         }
                     }
                     Text(members.size.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Web folder "+": a new agent on this machine, in this folder.
+                    // Not for "Other" (no path) or sessions with no machine.
+                    if (onNewSessionInFolder != null && machine != null && path != null) {
+                        IconButton(
+                            onClick = { onNewSessionInFolder(machine, path) },
+                            modifier = Modifier.padding(start = 4.dp).size(36.dp).testTag("folder-new-session"),
+                        ) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = stringResource(R.string.sessions_folder_new_session, title),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
             if (expanded) sessionRows(members)

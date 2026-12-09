@@ -1142,4 +1142,5 @@
     <string name="sessions_group_members">%1$d 个子会话</string>
     <string name="sessions_group_working">%1$d 个运行中</string>
     <string name="sessions_group_unread">%1$d 个未读</string>
+    <string name="sessions_folder_new_session">在 %1$s 中新建会话</string>
 </resources>

@@ -254,10 +254,14 @@ object Routes {
     fun terminal(sessionId: String) = "chat/${encodeRouteArg(sessionId)}/terminal"
 
     /** New-session form (B-M3d); optional machine preselect. */
-    const val NEW_SESSION = "newSession?machineId={machineId}"
+    const val NEW_SESSION = "newSession?machineId={machineId}&directory={directory}"
 
-    fun newSession(machineId: String? = null) =
-        if (machineId == null) "newSession" else "newSession?machineId=$machineId"
+    /** [directory] (a folder's "+") is only honoured together with [machineId]. */
+    fun newSession(machineId: String? = null, directory: String? = null) = when {
+        machineId == null -> "newSession"
+        directory == null -> "newSession?machineId=${encodeRouteArg(machineId)}"
+        else -> "newSession?machineId=${encodeRouteArg(machineId)}&directory=${encodeRouteArg(directory)}"
+    }
 
     /** Nested pairing graph (landing ⇄ scan ⇄ manual share one ViewModel). */
     const val PAIRING = "pairing"
@@ -994,16 +998,22 @@ fun HapiNavigation() {
                     nullable = true
                     defaultValue = null
                 },
+                navArgument("directory") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) { entry ->
             val hubGraph = activeHubGraph ?: return@composable
             val machineId = entry.arguments?.getString("machineId")
+            val directory = entry.arguments?.getString("directory")
             val formContext = LocalContext.current
             val holder = viewModel<NewSessionViewModelHolder>(
                 key = "newSession:${hubGraph.hubUrl}",
                 factory = viewModelFactory {
                     NewSessionViewModelHolder(
-                        hubGraph, graph.newSessionPrefs, machineId,
+                        hubGraph, graph.newSessionPrefs, machineId, directory,
                         newSessionStrings(formContext),
                     )
                 },
@@ -1149,6 +1159,7 @@ private fun HomePane(
         onSignOut = { scope.launch { graph.signOut(activeHubUrl) } },
         onOpenSession = onOpenSession,
         onNewSession = { navController.navigate(Routes.newSession()) },
+        onNewSessionInFolder = { machineId, directory -> navController.navigate(Routes.newSession(machineId, directory)) },
         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
         connectionChrome = hubGraph.connectionChrome,
         runnerSkewChrome = hubGraph.runnerSkewChrome,
@@ -1631,6 +1642,7 @@ private class NewSessionViewModelHolder(
     hubGraph: HubGraph,
     prefs: NewSessionPrefs,
     initialMachineId: String?,
+    initialDirectory: String?,
     strings: NewSessionStrings,
 ) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1641,6 +1653,7 @@ private class NewSessionViewModelHolder(
         prefs = prefs,
         scope = scope,
         initialMachineId = initialMachineId,
+        initialDirectory = initialDirectory,
         strings = strings,
         sessions = hubGraph.sessionStore.sessions,
     )

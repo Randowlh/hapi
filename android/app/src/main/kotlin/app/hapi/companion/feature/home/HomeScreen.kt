@@ -37,6 +37,8 @@ fun HomeScreen(
     onOpenSession: (sessionId: String) -> Unit,
     /** "+" FAB on the session list → new-session form (B-M3d). */
     onNewSession: (() -> Unit)? = null,
+    /** A project folder's "+" → new-session form on that machine, in that folder. */
+    onNewSessionInFolder: ((machineId: String, directory: String) -> Unit)? = null,
     /** Hub menu → settings scaffold (B-M4e). */
     onOpenSettings: (() -> Unit)? = null,
     /** Global connection banner state; null hides the banner (slice C-①). */
@@ -83,6 +85,7 @@ fun HomeScreen(
                 onOpenSession = onOpenSession,
                 modifier = Modifier.fillMaxSize(),
                 onNewSession = onNewSession,
+                onNewSessionInFolder = onNewSessionInFolder,
                 sessionExport = sessionExport,
             )
         }

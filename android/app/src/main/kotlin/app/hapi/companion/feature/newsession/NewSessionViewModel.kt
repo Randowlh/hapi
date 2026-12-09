@@ -267,6 +267,8 @@ class NewSessionViewModel(
     private val prefs: NewSessionPrefs,
     private val scope: CoroutineScope,
     initialMachineId: String? = null,
+    /** Folder to start in (session-list folder "+"; web `?directory=`), on [initialMachineId]. */
+    private val initialDirectory: String? = null,
     private val debounceMs: Long = 250L,
     private val strings: NewSessionStrings = NewSessionStrings(),
     /** The hub's session list: its folders feed the "Recent" chips. */
@@ -421,6 +423,9 @@ class NewSessionViewModel(
                 } else {
                     initial = initial.copy(machineId = initialMachineId)
                 }
+                // A folder's "+" opens the form in that folder; the rest of
+                // the draft (agent, prompt, …) still restores.
+                initialDirectory?.takeIf { it.isNotBlank() }?.let { initial = initial.copy(directory = it) }
             }
             form.value = initial
             if (!draftRestored) {
@@ -462,7 +467,9 @@ class NewSessionViewModel(
                     }
                     val lastUsed = prefsData.value.lastMachineId
                     val target = machines.firstOrNull { it.id == lastUsed } ?: machines.first()
-                    applyMachineSelection(target.id, resetDirectory = form.value.directory.isBlank())
+                    // The requested folder belongs to the offline machine, not the fallback one.
+                    val foreignFolder = initialDirectory != null && form.value.directory == initialDirectory
+                    applyMachineSelection(target.id, resetDirectory = form.value.directory.isBlank() || foreignFolder)
                 }
             }
         }
